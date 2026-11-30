@@ -20,7 +20,7 @@
 
 ```sh
 cp deploy/.env.example deploy/.env
-# 编辑 deploy/.env，填写自己的域名、密码和配置。
+# 编辑 deploy/.env，填写自己的域名、密码和配置，设置 LANQIN_IMAGE=315mail:local。
 docker compose --env-file deploy/.env -f deploy/docker-compose.yml -f deploy/docker-compose.build.yml up -d --build
 ```
 

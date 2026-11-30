@@ -1,317 +1,59 @@
-# 315Mail
+<p align="center"><img src="docs/branding/315mail-black.png" width="80" alt="315Mail"></p>
 
-This fork contains the customized 315Mail source currently deployed as of 2026-11-30, based on [LanQin Email](https://github.com/LanQin996/LanQin-Email). Upstream attribution and the GPL-3.0-only license are preserved. See [customizations and source-build instructions](docs/315MAIL_CUSTOMIZATION.md). Production databases, messages, attachments, credentials and private deployment settings are not part of this repository.
+# 315Mail · 315 邮局
 
-[![English](https://img.shields.io/badge/English-README-blue)](./README.md)
-[![简体中文](https://img.shields.io/badge/%E7%AE%80%E4%BD%93%E4%B8%AD%E6%96%87-README-green)](./README.zh-CN.md)
+由 **[XiaoBiXiong](https://github.com/XiaoBiXiong)** 维护的自托管邮局定制版。独立用户名、多邮箱管理、共享与转让，配合简洁的手机界面和集中容量管理。
 
-![Go](https://img.shields.io/badge/Go-1.27+-00ADD8?logo=go)
-![React](https://img.shields.io/badge/React-18.3-61DAFB?logo=react)
-![TypeScript](https://img.shields.io/badge/TypeScript-5.6-3178C6?logo=typescript)
-![SQLite](https://img.shields.io/badge/SQLite-003B57?logo=sqlite)
-![Docker](https://img.shields.io/badge/Docker-2496ED?logo=docker)
-![Postfix](https://img.shields.io/badge/Postfix-5E3C2B?logo=maildotru)
-![Dovecot](https://img.shields.io/badge/Dovecot-4B8BBE)
-![Rspamd](https://img.shields.io/badge/Rspamd-FFD045)
+[网站](https://315mail.com) · [使用与定制说明](docs/315MAIL_CUSTOMIZATION.md) · [问题反馈](https://github.com/XiaoBiXiong/315-Mail/issues) · [贡献指南](CONTRIBUTING.md) · [English](README.en.md)
 
-LanQin Email is a self-hosted full-stack webmail solution. The frontend is built with React + TypeScript + shadcn/ui, the backend uses Go + SQLite, and deployment can run as a single all-in-one container with API, Web, Nginx, Postfix, Dovecot, and Rspamd integrated.
+## 有哪些功能
 
-Community: [Telegram group](https://t.me/+EhII7MSyi3QwNDQ5)
-
-## Features
-
-- **Webmail client**: multiple mailbox switching, folders, reading and composing messages, drafts, scheduled sending, attachments, search, labels, stars, move/delete, read/unread status.
-- **Mailbox enhancements**: contacts, signatures, inbox rules (including automatic forwarding after delivery), sender blacklist, mail statistics, archive read messages, empty Trash/Spam.
-- **Multi-domain / multi-mailbox**: domain management, DKIM key generation, DNS record display and checks, mailbox accounts, address aliases (delivery redirection, not inbox auto-forwarding), catch-all toggle.
-- **Accounts and permissions**: email/password login, Linux.do OAuth2 SSO, session management (changing the password revokes other sessions; an administrator password reset revokes every session and disables that user's API tokens), TOTP two-factor authentication (disabling it requires the current password), Cloudflare Turnstile, user self-service mailbox requests, permission groups/RBAC with per-group quotas for attachment size, send rate, and mailbox count.
-- **Admin panel**: overview checklist, user/permission group/domain/mailbox/alias/all-message management, system settings, mail templates, SMTP testing.
-- **Mail service stack**: Postfix delivery, Dovecot IMAP/POP3, Rspamd anti-spam and DKIM signing, Maildir-to-SQLite sync.
-- **Deployment friendly**: default all-in-one single container, plus a multi-container stack for debugging Postfix/Dovecot/Rspamd.
-
-## UI Preview
-
-| Webmail reading and list | Compose · rich-text toolbar |
+| 功能 | 说明 |
 | --- | --- |
-| ![Webmail reading and list](./docs/screenshots/mail-preview.png) | ![Compose rich-text toolbar](./docs/screenshots/compose-preview.png) |
-| Switch mailboxes, folders, search, labels, stars, and message reading panel. | Rich-text toolbar supports fonts, headings, bold, italic, underline, colors, highlights, lists, alignment, quotes, code blocks, attachments, emoji, and scheduled sending. |
-| Admin panel · system overview | Third-party client configuration |
-| ![Admin panel system overview](./docs/screenshots/admin-preview.png) | ![Third-party client configuration](./docs/screenshots/client-preview.png) |
-| Manage users, permission groups, domains, mailboxes, aliases, system settings, and send audits. | View IMAP / POP3 / SMTP servers, ports, security modes, and account information in one place. |
+| 邮件收发 | Webmail、附件、草稿、定时发送、发送队列、搜索、标签和规则 |
+| 账号与邮箱 | 用户名、昵称和邮箱分开管理，支持多域名、多邮箱和外部 IMAP |
+| 共享与转让 | 按用户名搜索；接受后进入冷静期，期间原持有人可撤回，期满由服务器交接 |
+| 邮箱释放 | 保留48小时，期间可恢复；到期由服务器清理 |
+| 容量管理 | 账号总容量供名下邮箱共享，配合附件、邮箱数量和发送限制 |
+| 界面与通知 | 手机布局、紧凑统计、共享/转让记录、三语言和桌面通知 |
+| 管理与安全 | 权限组、会话管理、两步验证、备份恢复、邮件内容净化和授权校验 |
 
-## Repository Structure
+前端采用 React、TypeScript 和 Vite，后端采用 Go；数据库支持 SQLite、PostgreSQL 和 MySQL。邮件服务可配合 Postfix、Dovecot 和 Rspamd。
 
-```text
-.
-├── apps/api              # Go API, SQLite schema, mail sync, and business logic
-├── apps/web              # React/Vite Webmail and admin panel
-├── deploy                # Docker Compose, image build, Postfix/Dovecot/Rspamd config
-└── .github/workflows     # Docker image release workflows
+## 获取当前定制版
+
+```sh
+git clone https://github.com/XiaoBiXiong/315-Mail.git
+cd 315-Mail
+cp deploy/.env.example deploy/.env
 ```
 
-## Requirements
+编辑 `deploy/.env`，设置自己的域名、管理员密码和邮件服务配置，并将 `LANQIN_IMAGE` 设置为本地镜像名，例如 `315mail:local`。然后从本仓库源码构建：
 
-### Development
-
-- Go 1.27+
-- Node.js 20+
-- pnpm 10.28.2 (can be enabled through corepack)
-
-### Deployment
-
-- Docker Engine
-- Docker Compose v2
-- A resolvable mail domain, plus available ports such as 25 / 465 / 587 / 993 / 995
-
-> Public email sending and receiving also requires correct MX, domain SPF, HELO-host SPF, DKIM, and DMARC records, and you should confirm that your cloud provider does not block SMTP ports.
-
-## Quick Start
-
-### Local Development
-
-Backend:
-
-```bash
-cd apps/api
-go mod download
-go test ./...
-go run ./cmd/server
+```sh
+docker compose --env-file deploy/.env -f deploy/docker-compose.yml -f deploy/docker-compose.build.yml up -d --build
 ```
 
-Frontend (new terminal):
+默认示例中的上游镜像不包含本分支定制。此仓库没有附带生产账号、密码、邮件、附件或私有部署配置。收发邮件需要自行配置 DNS、证书和供应商允许的 SMTP 端口；已有站点更新前应备份数据库和邮件文件。
 
-```bash
-cd apps/web
-corepack enable
-corepack prepare pnpm@10.28.2 --activate
-pnpm install
-pnpm run dev
-```
+## 文档
 
-Open:
+- [定制功能与部署边界](docs/315MAIL_CUSTOMIZATION.md)
+- [用户名、昵称与邮箱](docs/ACCOUNT.md)
+- [邮箱转让与冷静期](docs/MAILBOX_TRANSFER.md)
+- [邮件文件、容量与事务](docs/MAIL_STORAGE_SAFETY.md)
+- [API 文档](docs/API.md)
+- [备份与恢复](docs/backup.md)
+- [原生部署参考](docs/native-deployment.md)
 
-- Web: `http://localhost:5173`
-- API: `http://localhost:8080`
+部分底层命名和部署变量仍沿用 `lanqin`，以兼容现有数据和工具。保留的上游历史说明与截图不代表所有定制页面的当前外观。
 
-The default admin email is `admin@lanqin.local`. For development, explicitly set `LANQIN_ADMIN_PASSWORD`; if it is not set, the backend generates a random password on first startup and prints it to the logs.
+## 反馈与贡献
 
-### Docker Deployment (single container)
+Bug、使用问题和建议请提交到 [本仓库 Issues](https://github.com/XiaoBiXiong/315-Mail/issues/new/choose)。提交代码前请阅读 [贡献指南](CONTRIBUTING.md)。安全漏洞请按 [安全报告说明](SECURITY.md) 私密提交。
 
-A server only needs the Compose files and configuration under `deploy/`; building from source is not required:
+## 来源与许可
 
-```bash
-cd deploy
-cp .env.example .env
-# Edit .env: domain, public URL, admin email, admin password, etc.
-docker compose pull
-docker compose up -d
-```
+315Mail 基于 [LanQin996/LanQin-Email](https://github.com/LanQin996/LanQin-Email) 二次开发，感谢原作者和贡献者。定制维护者为 XiaoBiXiong，上游项目与本分支分别维护。
 
-Common commands:
-
-```bash
-# View logs
-docker compose logs -f lanqin-email
-
-# Pull the latest image and restart
-docker compose pull
-docker compose up -d
-
-# Stop services
-docker compose down
-```
-
-To build the image locally from the full source repository:
-
-```bash
-cd deploy
-cp .env.example .env
-docker compose -f docker-compose.yml -f docker-compose.build.yml up -d --build
-```
-
-See [`deploy/README.md`](./deploy/README.md) for more deployment details.
-
-### Deployment Without Docker (Full Mail Service)
-
-The API, Nginx, Postfix, Dovecot, and Rspamd can run on the host. The [native deployment guide](./docs/native-deployment.md) (Chinese) covers Debian 12 / SQLite, builds, systemd, permissions, TLS renewal, DNS, delivery checks, and rollback. It has not yet been validated end to end on a real Linux host; running only the API and frontend does not establish a public mail service.
-
-## First Deployment Checklist
-
-1. Edit `deploy/.env`: at minimum, change `LANQIN_PUBLIC_HOSTNAME`, `LANQIN_PUBLIC_BASE_URL`, `LANQIN_ADMIN_EMAIL`, and `LANQIN_ADMIN_PASSWORD`.
-2. In production, mount real TLS certificates and set `LANQIN_TLS_CERT_FILE` / `LANQIN_TLS_KEY_FILE`.
-3. Log in to the admin panel and add your mail domain.
-4. Copy and configure MX, SPF, DKIM, and DMARC records from domain management, then run the DNS check.
-5. Create mailbox accounts, address aliases, or permission groups; enable registration, 2FA, Turnstile, and self-service mailbox requests as needed. Address aliases redirect delivery; configure post-delivery automatic forwarding under Profile > Inbox Rules after verifying the destination address by email code. The inbox copy is retained, while historical, auto-generated, and previously auto-forwarded messages are not forwarded again.
-6. Use the admin SMTP test and Webmail send/receive tests to confirm the full path works.
-
-## Linux.do SSO
-
-Linux.do SSO is disabled by default and is configured in **Admin > System Settings > Security**:
-
-1. Visit [Connect.Linux.Do](https://connect.linux.do/) and choose **My Application Access > Apply for New Access**.
-2. Set the callback URL to `https://your-lanqin-host/api/auth/linuxdo/callback`. It must exactly match the read-only callback URL shown in LanQin.
-3. Copy the issued Client ID and Client Secret into LanQin, then enable Linux.do login. The Client Secret is never returned to the browser; leaving the field blank on later saves preserves its current value.
-4. Optionally enable Linux.do registration independently of normal open registration. New users must choose an active local mail domain and prefix, then set a local password. Turnstile still applies when enabled.
-
-Existing users must sign in with their local account before linking Linux.do under **Profile > Account**. LanQin binds only the immutable Linux.do `id`; it never matches accounts by username or email prefix. Local passwords remain usable, and users with TOTP enabled must still complete TOTP during SSO login and link/unlink operations. Disabling SSO hides the login entry but does not delete existing bindings.
-
-Production SSO requires a valid HTTPS `LANQIN_PUBLIC_BASE_URL`. LanQin uses the fixed official OAuth endpoints and requests only the `user` scope.
-
-## Invitation Registration
-
-Invitation registration is configured in **Admin > System Settings > Security**. When public registration is disabled but invitation registration is enabled, users must enter a valid invitation code. Administrators can create a custom code or let LanQin generate one, set its maximum number of uses, view and copy the full code later, monitor remaining uses, and delete it. Successful registration and use-count updates are committed in one database transaction. Linux.do registration remains controlled by its separate switch.
-
-Each code may also be bound to a permission group: anyone registering with it joins that group automatically, which is how you hand out different capabilities without editing each new account. Leaving the selection empty grants only the regular user group, matching the previous behaviour. The super administrator group can never be bound. Because a code that grants a permission group is an authorization tool rather than a settings tweak, **managing invitation codes now requires an actual super administrator** — the `admin.settings.update` permission is no longer sufficient.
-
-If the bound group is deleted before the code is used, registration fails with a clear error instead of silently falling back to the default group, and the code is not consumed.
-
-## Linux.do Registration Groups
-
-When Linux.do registration is enabled, you may select a permission group that every Linux.do sign-up joins. Unlike invitation codes, a group that has been deleted is skipped with a warning rather than blocking sign-up, because this setting is static and easy to leave stale.
-
-## Permission Group Quotas
-
-Every permission group carries a quota set, edited in **Admin > Permission Groups**: total account storage, attachment size, SMTP recipients per day and messages per minute, IMAP and POP3 authentication checks per minute, the number of mailboxes a user may own, and how many mailboxes they may create per day. **`0` means unlimited** for every one of these fields. A user who belongs to several groups receives the most generous value of each field. The IMAP/POP3 limits apply to Dovecot authentication policy checks, not commands in an already authenticated connection. Authentication result reports do not consume a second allowance.
-
-All mailboxes owned by one user share that user's total storage allowance. There is no independent per-mailbox storage quota or 1024 MB registration default. The legacy database column is retained only for backup compatibility and is ignored; legacy API inputs are accepted but ignored. Dovecot computes a mailbox's allowance from the owner's total minus the indexed usage of the owner's other mailboxes. Its allowance refreshes at user lookup; simultaneous persistent IMAP sessions are not an atomic account-wide storage reservation.
-
-The daily SMTP allowance is charged **per recipient**, so one message addressed to 10 people costs 10; the per-minute allowance still counts **messages**, since its job is to throttle request rate. A single message carries at most 100 recipients across To/CC/BCC after deduplication and at most 20 attachments, and the attachment size limit applies to each attachment individually.
-
-The mailbox count allowance counts currently owned mailboxes, including mailboxes retained during the release recovery period. Permanent release returns the allowance; lifetime creation remains available as a separate statistic. Self-service requests under **Profile > Mailboxes** are refused once the limit is reached; mailboxes created by an administrator or through the Open API are allowed past it but still count towards the total. The default allowance for regular users is 3 mailboxes.
-
-The per-day limit applies on top of the total, so both must pass. It uses a rolling 24 hour window rather than a calendar day, which stops one mailbox at 23:59 and another at 00:01 from defeating a limit of one per day. **Unused allowance does not accumulate**: skipping a day never grants two the next day. The default is 1 per day, so an upgraded deployment starts enforcing it immediately; set it to `0` to restore the previous unlimited behaviour.
-
-## Key Environment Variables
-
-See [`deploy/.env.example`](./deploy/.env.example) for the full configuration. Common variables:
-
-| Variable | Description | Default / Example |
-|------|------|-----------|
-| `LANQIN_IMAGE` | All-in-one image | `ghcr.io/lanqin996/lanqin-email:latest` |
-| `LANQIN_PUBLIC_HOSTNAME` | Mail server hostname; affects Postfix/DNS display/links | `mail.example.com` |
-| `LANQIN_PUBLIC_BASE_URL` | Public Webmail URL | `https://mail.example.com` |
-| `LANQIN_ADMIN_EMAIL` | Initial admin email | `admin@example.com` |
-| `LANQIN_ADMIN_PASSWORD` | Initial admin password; must be changed in production | `ChangeMe123!` |
-| `LANQIN_DB_DRIVER` | API database driver: `sqlite`, `mysql`, or `postgres` | `sqlite` |
-| `LANQIN_DATABASE_URL` | MySQL DSN or PostgreSQL URL; required for external databases | Empty |
-| `LANQIN_DB_PATH` | SQLite database path | `/data/lanqin.db` |
-| `LANQIN_ALLOW_INSECURE_HTTP` | Allow non-HTTPS cookies; useful for local debugging. Also gates the localhost CORS allowance | `false` |
-| `LANQIN_TRUSTED_PROXY_COUNT` | Number of trusted reverse proxies in front of the API. `0` ignores forwarding headers and uses the TCP peer address; the bundled Compose setup puts Nginx in front, so it sets `1` | `0` |
-| `LANQIN_OPEN_REGISTRATION` | Enable public registration | `false` |
-| `LANQIN_TWO_FACTOR_ENABLED` | Global 2FA feature toggle | `false` |
-| `LANQIN_TURNSTILE_ENABLED` | Enable Turnstile | `false` |
-| `LANQIN_SMTP_HOST` / `LANQIN_SMTP_PORT` | Webmail outbound SMTP | `127.0.0.1` / `25` |
-| `LANQIN_MAILDIR_ROOT` | Maildir root directory | `/var/mail/vhosts` |
-| `LANQIN_MAILDIR_SCAN_SECONDS` | Maildir incoming-message scan interval in seconds | `5` |
-| `LANQIN_CATCH_ALL_ENABLED` | Whether unregistered recipient addresses go into all messages | `false` |
-| `LANQIN_USER_MAILBOX_APPLY_ENABLED` | Allow users to request mailboxes by themselves | `false` |
-| `LANQIN_EXTERNAL_IMAP_ENABLED` | Enable external IMAP access; also configurable in Admin > System Settings > External IMAP | `false` |
-| `LANQIN_EXTERNAL_IMAP_SECRET_KEY` | Encryption key for external IMAP passwords; required before enabling access; also configurable in admin | Random long string |
-| `LANQIN_EXTERNAL_IMAP_SYNC_SECONDS` | Sync interval for external IMAP local-storage mode; also configurable in admin | `300` |
-| `LANQIN_EXTERNAL_IMAP_ALLOW_PRIVATE_HOSTS` | Allow external IMAP to connect to private/localhost hosts; also configurable in admin | `false` |
-| `LANQIN_EXTERNAL_IMAP_GMAIL_CLIENT_ID` / `LANQIN_EXTERNAL_IMAP_GMAIL_CLIENT_SECRET` | Gmail external IMAP OAuth2; callback is `/api/external-imap-oauth/gmail/callback` | Empty |
-| `LANQIN_EXTERNAL_IMAP_OUTLOOK_CLIENT_ID` / `LANQIN_EXTERNAL_IMAP_OUTLOOK_CLIENT_SECRET` | Microsoft 365 / Outlook external IMAP OAuth2; callback is `/api/external-imap-oauth/outlook/callback` | Empty |
-| `LANQIN_NOTIFICATION_SECRET_KEY` | Master key used to encrypt each user's Telegram Bot Token; required for Telegram rule actions. Also encrypts TOTP two-factor seeds | Random long string |
-| `LANQIN_AUTH_POLICY_SECRET` | Shared secret for the endpoint Dovecot queries for IMAP/POP3 rate limits. Only needed when API port 8080 is exposed directly | Empty |
-
-This key is generated by the deployment operator; Telegram does not issue it. For example, use the cryptographically secure PowerShell command `$b = New-Object byte[] 32; [Security.Cryptography.RandomNumberGenerator]::Fill($b); [Convert]::ToBase64String($b)` or `openssl rand -base64 32`, place it in the deployment `.env`, and restart the API. It is an encryption root key and is intentionally not stored through the admin UI. Back it up securely: changing or losing it makes existing Bot Tokens undecryptable and invalidates encrypted TOTP seeds. Seeds written before the key was configured stay in plaintext and keep working; an administrator can rebind an affected user through **Admin > Users > Reset two-factor authentication**, which also ends that user's sessions and disables their API tokens.
-
-## Architecture
-
-The all-in-one deployment supports SQLite, MySQL 8.4, and PostgreSQL 16. SQLite remains the default. Add one database override to the base Compose file when selecting MySQL or PostgreSQL. Existing SQLite data is not migrated automatically.
-
-```bash
-# SQLite (default)
-docker compose --env-file deploy/.env -f deploy/docker-compose.yml up -d
-
-# MySQL 8.4
-docker compose --env-file deploy/.env -f deploy/docker-compose.yml -f deploy/docker-compose.mysql.yml up -d
-
-# PostgreSQL 16
-docker compose --env-file deploy/.env -f deploy/docker-compose.yml -f deploy/docker-compose.postgres.yml up -d
-```
-
-Each variant keeps Nginx, the API, Postfix, Dovecot, and Rspamd in the existing `lanqin-email` container and adds only one database container. See `deploy/.env.example` for the required passwords.
-
-```text
-┌────────────────────────────────────────────────────────────┐
-│                 lanqin-email single container              │
-│                                                            │
-│  ┌─────────┐       ┌────────────┐       ┌──────────────┐   │
-│  │  Nginx  │ ───▶  │ Go API     │ ───▶  │ SQLite /data │   │
-│  │ Web     │       │ Webmail API│       └──────┬───────┘   │
-│  │ static  │       └─────┬──────┘              │           │
-│  └─────────┘             │ Maildir sync        │ maps      │
-│  ┌─────────┐       ┌─────▼──────┐       ┌──────▼───────┐   │
-│  │ Rspamd  │ ◀───▶ │ Postfix    │ ───▶  │ Dovecot/LMTP │   │
-│  │ DKIM/AS │       │ SMTP/MTA   │       │ IMAP/POP3    │   │
-│  └─────────┘       └────────────┘       └──────────────┘   │
-└────────────────────────────────────────────────────────────┘
-```
-
-Mail flow:
-
-1. **Receiving**: Postfix receives mail → Rspamd scores/marks it → Dovecot writes to Maildir → API worker syncs it into SQLite → Webmail displays it.
-2. **Sending**: Webmail calls the API → API builds MIME → SMTP submits to Postfix or an external SMTP server → mail is delivered to the destination.
-3. **Local delivery**: In development, internal mailboxes can send directly into the recipient Inbox; if `LANQIN_SMTP_HOST` is not configured, external recipients are not actually delivered.
-4. **Third-party clients**: Connect with SMTP 465/587, IMAP 993, or POP3 995; in production, configure certificates that match `LANQIN_PUBLIC_HOSTNAME`.
-5. **External mailbox access**: Users can add external IMAP accounts in personal mailbox management. Local-storage mode syncs mail into the database; remote-direct mode reads from the remote server each time and does not write into local mail tables.
-
-## Open API
-
-External integrations should use the versioned `/api/open/v1` endpoints with scoped API Tokens. See the [API guide](docs/API.md) and the machine-readable [OpenAPI 3.1 contract](docs/openapi.json). Sending supports idempotency keys; final delivery events can be ingested through a signed endpoint and all status changes can be pushed through the reliable signed webhook outbox.
-
-## Development and Verification
-
-```bash
-# API tests
-cd apps/api
-go test ./...
-
-# Web checks and build
-cd apps/web
-pnpm run check
-
-# Single-container source build verification
-cd deploy
-docker compose -f docker-compose.yml -f docker-compose.build.yml up -d --build
-```
-
-## Production Notes
-
-- In production, always change the default admin password and protect `.env`, the SQLite database, Maildir, and DKIM private keys.
-- The Web UI can sit behind host Nginx / aaPanel / an edge gateway, but SMTP/IMAP/POP3 certificates must be mounted separately for Postfix/Dovecot inside the container.
-- Cloud providers often block port 25 by default; if public email does not send or receive, first check ports, security groups, firewalls, and reverse DNS.
-- SQLite is suitable for single-node deployments; before multi-node deployment, migrate the database and adjust Postfix/Dovecot query configuration accordingly.
-- `/auth-policy`, which Dovecot queries for IMAP/POP3 rate limits, is registered outside `/api` and does not check sessions; it relies on not being proxied by Nginx and only being reachable inside the container. If you expose the API's `8080` publicly, set `LANQIN_AUTH_POLICY_SECRET` and append `?key=<value>` to `LANQIN_AUTH_POLICY_URL`.
-
-## SMTP Submission
-
-- Third-party client SMTP submission on `465/587` is handled by the LanQin API process.
-- Before enabling SMTP submission, configure `LANQIN_TLS_CERT_FILE` / `LANQIN_TLS_KEY_FILE`; the API will not expose 465/587 externally with a localhost self-signed certificate.
-- Postfix only keeps port `25` for public inbound mail and internal/external relay.
-- Webmail/API and third-party client sends are first written into Sent, then enter the send queue.
-- The send queue is relayed by a LanQin API background worker to `LANQIN_SMTP_HOST:LANQIN_SMTP_PORT`; failures are audited and retried with backoff.
-- v1 supports sending from the user's own mailbox. For send-as, use an enabled alias forwarding source that points to the user's mailbox, or configure `send_as_grants` in the database.
-- If the client later writes its own Sent copy through IMAP APPEND, Maildir sync deduplicates by `Message-ID` within the Sent folder.
-
-## License
-
-Copyright (c) 2026 LanQin996.
-
-LanQin Email is licensed under the [GNU General Public License version 3 only](./LICENSE) (`GPL-3.0-only`).
-
-This license applies starting with the commit that introduces this license change. Earlier versions released under the MIT License remain available under their original MIT terms; this change does not revoke permissions already granted for those versions.
-
-Third-party components retain their respective licenses and copyright notices.
-
-## Star History
-
-<a href="https://www.star-history.com/?repos=LanQin996%2FLanQin-Email&type=date&legend=top-left">
- <picture>
-   <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/chart?repos=LanQin996/LanQin-Email&type=date&theme=dark&legend=top-left" />
-   <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/chart?repos=LanQin996/LanQin-Email&type=date&legend=top-left" />
-   <img alt="Star History Chart" src="https://api.star-history.com/chart?repos=LanQin996/LanQin-Email&type=date&legend=top-left" />
- </picture>
-</a>
-
-Friends: [LINUX DO](https://linux.do/)  —  a new ideal community
+项目沿用 **GPL-3.0-only**，完整文本见 [LICENSE](LICENSE)，来源及定制说明见 [NOTICE.md](NOTICE.md)。原版权与许可声明保持。

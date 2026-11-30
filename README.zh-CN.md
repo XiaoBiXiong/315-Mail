@@ -1,325 +1,59 @@
-# 315Mail
+<p align="center"><img src="docs/branding/315mail-black.png" width="80" alt="315Mail"></p>
 
-本仓库保存截至 2026-11-30 现用的 315 邮局定制源码，基于 [LanQin Email](https://github.com/LanQin996/LanQin-Email)，保留原作者署名及 GPL-3.0-only 许可证。定制功能和源码构建方式见 [315Mail 定制说明](docs/315MAIL_CUSTOMIZATION.md)。生产数据库、邮件、附件、凭据及私有部署配置不随源码发布。
+# 315Mail · 315 邮局
 
-[![English](https://img.shields.io/badge/English-README-blue)](./README.md)
-[![简体中文](https://img.shields.io/badge/%E7%AE%80%E4%BD%93%E4%B8%AD%E6%96%87-README-green)](./README.zh-CN.md)
+由 **[XiaoBiXiong](https://github.com/XiaoBiXiong)** 维护的自托管邮局定制版。独立用户名、多邮箱管理、共享与转让，配合简洁的手机界面和集中容量管理。
 
-![Go](https://img.shields.io/badge/Go-1.27+-00ADD8?logo=go)
-![React](https://img.shields.io/badge/React-18.3-61DAFB?logo=react)
-![TypeScript](https://img.shields.io/badge/TypeScript-5.6-3178C6?logo=typescript)
-![SQLite](https://img.shields.io/badge/SQLite-003B57?logo=sqlite)
-![Docker](https://img.shields.io/badge/Docker-2496ED?logo=docker)
-![Postfix](https://img.shields.io/badge/Postfix-5E3C2B?logo=maildotru)
-![Dovecot](https://img.shields.io/badge/Dovecot-4B8BBE)
-![Rspamd](https://img.shields.io/badge/Rspamd-FFD045)
+[网站](https://315mail.com) · [使用与定制说明](docs/315MAIL_CUSTOMIZATION.md) · [问题反馈](https://github.com/XiaoBiXiong/315-Mail/issues) · [贡献指南](CONTRIBUTING.md) · [English](README.en.md)
 
-LanQin Email 是一个自建邮箱 Webmail 全栈方案：前端使用 React + TypeScript + shadcn/ui，后端使用 Go + SQLite，部署时可用单容器集成 API、Web、Nginx、Postfix、Dovecot、Rspamd。
+## 有哪些功能
 
-交流群组：[Telegram 群组](https://t.me/+EhII7MSyi3QwNDQ5)
-
-## 功能特性
-
-- **Webmail 客户端**：多邮箱切换、文件夹、邮件读写、草稿、定时发送、附件、搜索、标签、星标、移动/删除、已读/未读。
-- **邮箱增强**：联系人、签名、收件规则（包括收件后自动转发）、发件人黑名单、邮件统计、归档已读、清空回收站/垃圾邮件。
-- **多域名/多邮箱**：域名管理、DKIM 密钥生成、DNS 记录展示与检测、邮箱账号、地址别名投递（不是用户收件后的自动转发）、无人收件开关。
-- **账号与权限**：邮箱密码登录、Linux.do OAuth2 SSO、会话管理（改密码会撤销其他会话；管理员重置密码会撤销全部会话并停用该用户的 API Token）、TOTP 两步验证（关闭需验证当前密码）、Cloudflare Turnstile、用户自助申请邮箱、权限组/RBAC，并可按权限组限制附件大小、发信频率与邮箱数量。
-- **管理员面板**：概览清单、用户/权限组/域名/邮箱/别名/全部邮件管理、系统设置、邮件模板、SMTP 测试。
-- **邮件服务栈**：Postfix 投递、Dovecot IMAP/POP3、Rspamd 反垃圾与 DKIM 签名、Maildir 到 SQLite 同步。
-- **部署友好**：默认 all-in-one 单容器，也提供多容器 stack 方便调试 Postfix/Dovecot/Rspamd。
-
-## 界面预览
-
-| Webmail 邮件阅读与列表 | 写邮件 · 富文本编辑工具栏 |
+| 功能 | 说明 |
 | --- | --- |
-| ![Webmail 邮件阅读与列表](./docs/screenshots/mail-preview.png) | ![写邮件富文本编辑工具栏](./docs/screenshots/compose-preview.png) |
-| 多邮箱切换、文件夹、搜索、标签、星标与邮件阅读面板。 | 富文本工具栏支持字体、标题、加粗、斜体、下划线、颜色、高亮、列表、对齐、引用、代码块、附件、表情与定时发送。 |
-| 管理后台 · 系统概览 | 第三方客户端配置 |
-| ![管理后台系统概览](./docs/screenshots/admin-preview.png) | ![第三方客户端配置](./docs/screenshots/client-preview.png) |
-| 管理用户、权限组、域名、邮箱、别名、系统设置与发送审计。 | 一键查看 IMAP / POP3 / SMTP 服务器、端口、安全方式与账号信息。 |
+| 邮件收发 | Webmail、附件、草稿、定时发送、发送队列、搜索、标签和规则 |
+| 账号与邮箱 | 用户名、昵称和邮箱分开管理，支持多域名、多邮箱和外部 IMAP |
+| 共享与转让 | 按用户名搜索；接受后进入冷静期，期间原持有人可撤回，期满由服务器交接 |
+| 邮箱释放 | 保留48小时，期间可恢复；到期由服务器清理 |
+| 容量管理 | 账号总容量供名下邮箱共享，配合附件、邮箱数量和发送限制 |
+| 界面与通知 | 手机布局、紧凑统计、共享/转让记录、三语言和桌面通知 |
+| 管理与安全 | 权限组、会话管理、两步验证、备份恢复、邮件内容净化和授权校验 |
 
-## 目录结构
+前端采用 React、TypeScript 和 Vite，后端采用 Go；数据库支持 SQLite、PostgreSQL 和 MySQL。邮件服务可配合 Postfix、Dovecot 和 Rspamd。
 
-```text
-.
-├── apps/api              # Go API、SQLite schema、邮件同步与业务逻辑
-├── apps/web              # React/Vite Webmail 与管理后台
-├── deploy                # Docker Compose、镜像构建、Postfix/Dovecot/Rspamd 配置
-└── .github/workflows     # Docker 镜像发布流水线
+## 获取当前定制版
+
+```sh
+git clone https://github.com/XiaoBiXiong/315-Mail.git
+cd 315-Mail
+cp deploy/.env.example deploy/.env
 ```
 
-## 环境要求
+编辑 `deploy/.env`，设置自己的域名、管理员密码和邮件服务配置，并将 `LANQIN_IMAGE` 设置为本地镜像名，例如 `315mail:local`。然后从本仓库源码构建：
 
-### 开发环境
-
-- Go 1.27+
-- Node.js 20+
-- pnpm 10.28.2（可通过 corepack 启用）
-
-### 部署环境
-
-- Docker Engine
-- Docker Compose v2
-- 可解析的邮件域名，以及可用的 25 / 465 / 587 / 993 / 995 等端口
-
-> 公网收发邮件还需要正确配置 MX、域名 SPF、HELO 主机 SPF、DKIM、DMARC，并确认云厂商未封禁 SMTP 端口。
-
-## 快速开始
-
-### 本地开发
-
-后端：
-
-```bash
-cd apps/api
-go mod download
-go test ./...
-go run ./cmd/server
+```sh
+docker compose --env-file deploy/.env -f deploy/docker-compose.yml -f deploy/docker-compose.build.yml up -d --build
 ```
 
-前端（新终端）：
+默认示例中的上游镜像不包含本分支定制。此仓库没有附带生产账号、密码、邮件、附件或私有部署配置。收发邮件需要自行配置 DNS、证书和供应商允许的 SMTP 端口；已有站点更新前应备份数据库和邮件文件。
 
-```bash
-cd apps/web
-corepack enable
-corepack prepare pnpm@10.28.2 --activate
-pnpm install
-pnpm run dev
-```
+## 文档
 
-访问：
+- [定制功能与部署边界](docs/315MAIL_CUSTOMIZATION.md)
+- [用户名、昵称与邮箱](docs/ACCOUNT.md)
+- [邮箱转让与冷静期](docs/MAILBOX_TRANSFER.md)
+- [邮件文件、容量与事务](docs/MAIL_STORAGE_SAFETY.md)
+- [API 文档](docs/API.md)
+- [备份与恢复](docs/backup.md)
+- [原生部署参考](docs/native-deployment.md)
 
-- Web：`http://localhost:5173`
-- API：`http://localhost:8080`
+部分底层命名和部署变量仍沿用 `lanqin`，以兼容现有数据和工具。保留的上游历史说明与截图不代表所有定制页面的当前外观。
 
-默认管理员邮箱为 `admin@lanqin.local`。建议开发时显式设置 `LANQIN_ADMIN_PASSWORD`；如果未设置，后端首次启动会随机生成密码并输出到日志。
+## 反馈与贡献
 
-### Docker 部署（单容器）
+Bug、使用问题和建议请提交到 [本仓库 Issues](https://github.com/XiaoBiXiong/315-Mail/issues/new/choose)。提交代码前请阅读 [贡献指南](CONTRIBUTING.md)。安全漏洞请按 [安全报告说明](SECURITY.md) 私密提交。
 
-服务器只需要 `deploy/` 下的 Compose 文件和配置，不需要源码构建：
+## 来源与许可
 
-```bash
-cd deploy
-cp .env.example .env
-# 修改 .env：域名、访问地址、管理员邮箱、管理员密码等
-docker compose pull
-docker compose up -d
-```
+315Mail 基于 [LanQin996/LanQin-Email](https://github.com/LanQin996/LanQin-Email) 二次开发，感谢原作者和贡献者。定制维护者为 XiaoBiXiong，上游项目与本分支分别维护。
 
-常用命令：
-
-```bash
-# 查看日志
-docker compose logs -f lanqin-email
-
-# 更新镜像并重启
-docker compose pull
-docker compose up -d
-
-# 停止服务
-docker compose down
-```
-
-如需在完整源码仓库中本地构建镜像：
-
-```bash
-cd deploy
-cp .env.example .env
-docker compose -f docker-compose.yml -f docker-compose.build.yml up -d --build
-```
-
-更多部署细节见 [`deploy/README.md`](./deploy/README.md)。
-
-### 非 Docker 部署（完整邮件服务）
-
-可在宿主机运行 API、Nginx、Postfix、Dovecot 和 Rspamd。Debian 12 / SQLite 的构建、systemd、权限、TLS 续期、DNS、收发验收和回滚步骤见[原生部署指南](./docs/native-deployment.md)。该指南尚未完成真实 Linux 端到端验收；仅启动 API 和前端不代表公网邮件服务已部署完成。
-
-## 首次部署清单
-
-1. 编辑 `deploy/.env`：至少修改 `LANQIN_PUBLIC_HOSTNAME`、`LANQIN_PUBLIC_BASE_URL`、`LANQIN_ADMIN_EMAIL`、`LANQIN_ADMIN_PASSWORD`。
-2. 生产环境建议挂载真实 TLS 证书，并设置 `LANQIN_TLS_CERT_FILE` / `LANQIN_TLS_KEY_FILE`。
-3. 登录管理后台，添加邮件域名。
-4. 在域名管理中复制并配置 MX、SPF、DKIM、DMARC 记录，然后点击 DNS 检测。
-5. 创建邮箱账号、地址别名或权限组，按需开启注册、2FA、Turnstile、自助申请邮箱。地址别名用于改写投递目标；收件后自动转发在“个人设置 → 收件规则”中配置，目标邮箱必须先通过验证码验证。原邮件会保留在收件箱；历史邮件、自动生成邮件及已自动转发邮件不会再次转发。
-6. 使用后台 SMTP 测试与 Webmail 收发测试确认链路正常。
-
-## Linux.do SSO
-
-Linux.do SSO 默认关闭，在“**管理后台 > 系统设置 > 安全**”中配置：
-
-1. 访问 [Connect.Linux.Do](https://connect.linux.do/)，进入“**我的应用接入 > 申请新接入**”。
-2. 将回调地址填写为 `https://你的站点/api/auth/linuxdo/callback`，必须与 LanQin 后台显示的只读回调地址完全一致。
-3. 把申请得到的 Client ID、Client Secret 填入后台，再启用 Linux.do 登录。Client Secret 不会返回浏览器；以后保存时留空会保留原值。
-4. 可独立开启 Linux.do 用户注册，不受普通“开放注册”开关影响。新用户授权后仍需选择本站活跃邮箱域名和前缀，并设置本地密码；如果启用了 Turnstile，补全注册同样需要完成人机验证。
-
-既有用户必须先用本站账号登录，再到“**个人设置 > 账户资料**”绑定 Linux.do。系统只按 Linux.do 不可变 `id` 绑定，绝不会按用户名或邮箱前缀自动关联。本地密码仍可正常登录；用户启用 TOTP 后，SSO 登录及绑定/解绑也必须通过 TOTP。关闭 SSO 只会隐藏登录入口，不会删除已有绑定。
-
-生产环境必须为 `LANQIN_PUBLIC_BASE_URL` 配置有效 HTTPS 地址。系统固定使用 Linux.do 官方 OAuth 端点，并且只申请 `user` scope。
-
-## 邀请码注册
-
-在“**管理后台 > 系统设置 > 安全**”中独立开启邀请码注册。普通开放注册关闭、邀请码注册开启时，用户必须填写有效邀请码；普通开放注册开启时仍可直接注册。管理员可以自定义邀请码或让系统自动生成，设置最大可用次数，之后随时查看、复制、检查剩余次数或删除。用户创建与邀请码次数扣减在同一数据库事务中完成。Linux.do 注册继续由其独立开关控制。
-
-每个邀请码还可以绑定一个用户组：用该码注册的用户会自动加入该组，不必再逐个编辑新账号的权限。不选则仅继承普通用户组，与原有行为一致。超级管理员组永远不可绑定。由于能授出用户组的邀请码属于授权工具而非普通设置项，**邀请码管理现在需要超级管理员身份**，`admin.settings.update` 权限不再足够。
-
-如果绑定的用户组在邀请码使用前被删除，注册会明确报错而不是静默退回默认组，并且不会扣减该邀请码的可用次数。
-
-## Linux.do 注册用户组
-
-开启 Linux.do 注册后，可以指定一个用户组，所有通过 Linux.do 注册的用户都会自动加入。与邀请码不同，这里配置的用户组若已被删除，只会跳过并记录日志，不会阻断注册 —— 因为它是一份静态配置，管理员删组后容易忘记同步。
-
-## 权限组配额
-
-每个权限组都带一组配额，在“**管理后台 > 权限组**”中编辑：附件大小、SMTP 每日收件人数与每分钟封数、IMAP 与 POP3 每分钟命令数、可创建的邮箱数量，以及每日可新建的邮箱数量。以上字段**填 `0` 表示不限制**。用户同时属于多个权限组时，每个字段取各组中最宽松的值。
-
-SMTP 每日额度按**收件人数**扣减，一封发给 10 个地址的邮件扣 10；每分钟额度仍按**封数**统计，用于限制请求频率。单封邮件的 To/CC/BCC 去重后最多 100 个收件人，附件最多 20 个，附件大小上限按单个附件计。
-
-邮箱数量配额按**累计创建数**统计，已删除的邮箱同样计入，因此删除邮箱不会释放额度 —— 这是为了防止用户反复创建再删除来突破上限。达到上限后，“个人设置 > 邮箱账号”中的自助申请会被拒绝；管理员在后台或通过开放 API 创建的邮箱不受上限约束，但同样计入累计数。普通用户默认可创建 3 个邮箱。
-
-每日上限与总量上限**叠加生效**，两者都通过才能创建。它按滚动 24 小时统计而非自然日，以免 23:59 与 00:01 各建一个就突破了“每天一个”的限制。**额度不累积**：今天没用完，明天也只有一个。默认值为每日 1 个，因此升级后会立即开始生效；需要恢复原先的不限制行为请改为 `0`。
-
-## 关键环境变量
-
-完整配置见 [`deploy/.env.example`](./deploy/.env.example)。常用变量如下：
-
-| 变量 | 说明 | 默认/示例 |
-|------|------|-----------|
-| `LANQIN_IMAGE` | all-in-one 镜像 | `ghcr.io/lanqin996/lanqin-email:latest` |
-| `LANQIN_PUBLIC_HOSTNAME` | 邮件服务器主机名，影响 Postfix/DNS 展示/链接 | `mail.example.com` |
-| `LANQIN_PUBLIC_BASE_URL` | Webmail 对外访问地址 | `https://mail.example.com` |
-| `LANQIN_ADMIN_EMAIL` | 初始管理员邮箱 | `admin@example.com` |
-| `LANQIN_ADMIN_PASSWORD` | 初始管理员密码，生产必须修改 | `ChangeMe123!` |
-| `LANQIN_DB_PATH` | SQLite 数据库路径 | `/data/lanqin.db` |
-| `LANQIN_ALLOW_INSECURE_HTTP` | 是否允许非 HTTPS Cookie，本地调试可开；同时决定是否放通 localhost 跨域 | `false` |
-| `LANQIN_TRUSTED_PROXY_COUNT` | API 前面可信反向代理的层数。`0` 表示忽略转发头、只用 TCP 对端地址；本仓库 compose 由 Nginx 反代，因此设为 `1` | `0` |
-| `LANQIN_OPEN_REGISTRATION` | 是否开放注册 | `false` |
-| `LANQIN_TWO_FACTOR_ENABLED` | 2FA 功能总开关 | `false` |
-| `LANQIN_TURNSTILE_ENABLED` | 是否启用 Turnstile | `false` |
-| `LANQIN_SMTP_HOST` / `LANQIN_SMTP_PORT` | Webmail 发信 SMTP | `127.0.0.1` / `25` |
-| `LANQIN_MAILDIR_ROOT` | Maildir 根目录 | `/var/mail/vhosts` |
-| `LANQIN_MAILDIR_SCAN_SECONDS` | Maildir 收件扫描间隔（秒） | `5` |
-| `LANQIN_CATCH_ALL_ENABLED` | 未注册收件地址是否进入全部邮件 | `false` |
-| `LANQIN_USER_MAILBOX_APPLY_ENABLED` | 是否允许用户自助申请邮箱 | `false` |
-| `LANQIN_EXTERNAL_IMAP_ENABLED` | 是否启用外部 IMAP 接入；也可在后台“系统设置 > 外部 IMAP”配置 | `false` |
-| `LANQIN_EXTERNAL_IMAP_SECRET_KEY` | 外部 IMAP 密码加密密钥，启用接入前必须设置；也可在后台配置 | 随机长字符串 |
-| `LANQIN_EXTERNAL_IMAP_SYNC_SECONDS` | 外部 IMAP 本地存储模式同步间隔；也可在后台配置 | `300` |
-| `LANQIN_EXTERNAL_IMAP_ALLOW_PRIVATE_HOSTS` | 是否允许外部 IMAP 连接内网/localhost 主机；也可在后台配置 | `false` |
-| `LANQIN_EXTERNAL_IMAP_GMAIL_CLIENT_ID` / `LANQIN_EXTERNAL_IMAP_GMAIL_CLIENT_SECRET` | Gmail 外部 IMAP OAuth2，回调为 `/api/external-imap-oauth/gmail/callback` | 空 |
-| `LANQIN_EXTERNAL_IMAP_OUTLOOK_CLIENT_ID` / `LANQIN_EXTERNAL_IMAP_OUTLOOK_CLIENT_SECRET` | Microsoft 365 / Outlook 外部 IMAP OAuth2，回调为 `/api/external-imap-oauth/outlook/callback` | 空 |
-| `LANQIN_NOTIFICATION_SECRET_KEY` | 用户级 Telegram Bot Token 的加密主密钥，启用 Telegram 规则动作前必须设置；同时用于加密 TOTP 两步验证种子 | 随机长字符串 |
-| `LANQIN_AUTH_POLICY_SECRET` | Dovecot 查询 IMAP/POP3 频率限制的共享密钥。仅在直接暴露 API 8080 时需要设置 | 空 |
-
-该密钥无需向 Telegram 申请，由部署者自行生成并保管。例如 PowerShell 可运行 `$b = New-Object byte[] 32; [Security.Cryptography.RandomNumberGenerator]::Fill($b); [Convert]::ToBase64String($b)`，Linux/macOS 可运行 `openssl rand -base64 32`，再写入部署环境的 `.env` 并重启 API。它是加密根密钥，不会通过后台界面保存；丢失或更换会导致已保存的 Bot Token 无法解密，已加密的 TOTP 种子同样失效。配置该密钥之前写入的种子仍以明文保存、照常可用；受影响的用户可由管理员在“**管理后台 > 用户 > 重置双因素认证**”清除后重新绑定，该操作同时会撤销该用户的会话并停用其 API Token。
-
-## 架构
-
-```text
-┌────────────────────────────────────────────────────────────┐
-│                    lanqin-email 单容器                     │
-│                                                            │
-│  ┌─────────┐       ┌────────────┐       ┌──────────────┐   │
-│  │  Nginx  │ ───▶  │ Go API     │ ───▶  │ SQLite /data │   │
-│  │ Web 静态│       │ Webmail API│       └──────┬───────┘   │
-│  └─────────┘       └─────┬──────┘              │           │
-│                          │ Maildir sync        │ maps      │
-│  ┌─────────┐       ┌─────▼──────┐       ┌──────▼───────┐   │
-│  │ Rspamd  │ ◀───▶ │ Postfix    │ ───▶  │ Dovecot/LMTP │   │
-│  │ DKIM/AS │       │ SMTP/MTA   │       │ IMAP/POP3    │   │
-│  └─────────┘       └────────────┘       └──────────────┘   │
-└────────────────────────────────────────────────────────────┘
-```
-
-邮件流转：
-
-1. **收件**：Postfix 接收邮件 → Rspamd 评分/标记 → Dovecot 写入 Maildir → API worker 同步到 SQLite → Webmail 展示。
-2. **发件**：Webmail 调用 API → API 构造 MIME → SMTP 提交给 Postfix 或外部 SMTP → 投递到目标地址。
-3. **本地投递**：开发环境中，系统内邮箱互发可直接写入对方 Inbox；未配置 `LANQIN_SMTP_HOST` 时不会真正投递外部收件人。
-4. **第三方客户端**：可通过 SMTP 465/587、IMAP 993、POP3 995 连接；生产环境请配置匹配 `LANQIN_PUBLIC_HOSTNAME` 的证书。
-5. **外部邮箱接入**：个人邮箱管理可添加外部 IMAP 账号。本地存储模式会同步入库；远端直连模式每次读取远端，不写入本地邮件表。
-
-## 开放 API
-
-外部系统应使用版本化的 `/api/open/v1` 接口和带 scope 的 API Token。详细说明见 [API 文档](docs/API.md)，机器可读契约见 [OpenAPI 3.1](docs/openapi.json)。发信支持幂等键；最终投递事件可通过签名入口写入，全部状态变化也可通过可靠的签名 webhook outbox 主动推送。
-
-## 开发与验证
-
-```bash
-# API 测试
-cd apps/api
-go test ./...
-
-# Web 检查与构建
-cd apps/web
-pnpm run check
-
-# 单容器源码构建验证
-cd deploy
-docker compose -f docker-compose.yml -f docker-compose.build.yml up -d --build
-```
-
-## 生产注意事项
-
-- 生产环境必须修改默认管理员密码，并妥善保管 `.env`、SQLite 数据库、Maildir 与 DKIM 私钥。
-- Web 可放在宿主机 Nginx/宝塔/边缘网关后，但 SMTP/IMAP/POP3 证书需要单独挂载给容器内 Postfix/Dovecot。
-- 云厂商常默认封禁 25 端口；无法收发公网邮件时先检查端口、安全组、防火墙与反向 DNS。
-- SQLite 适合单机部署；多节点部署前需要迁移数据库，并同步调整 Postfix/Dovecot 查询配置。
-- Dovecot 查询 IMAP/POP3 频率限制的 `/auth-policy` 注册在 `/api` 之外且不校验会话，只依赖它不经 Nginx 反代、仅容器内可达。如果你把 API 的 `8080` 直接暴露到公网，请设置 `LANQIN_AUTH_POLICY_SECRET`，并在 `LANQIN_AUTH_POLICY_URL` 后追加 `?key=<该值>`。
-
-## SMTP 提交
-
-- 第三方客户端的 SMTP 提交 `465/587` 由 LanQin API 进程处理。
-- 启用 SMTP 提交前必须配置 `LANQIN_TLS_CERT_FILE` / `LANQIN_TLS_KEY_FILE`；API 不会用 localhost 自签证书对外提供 465/587。
-- Postfix 只保留 `25` 端口，用于公网入站邮件和内部/外部 relay。
-- Webmail/API 和第三方客户端发信都会先写入 Sent，再进入发送队列。
-- 发送队列由 LanQin API 后台 worker relay 到 `LANQIN_SMTP_HOST:LANQIN_SMTP_PORT`，失败会记录审计并按退避策略重试。
-- v1 支持本人邮箱发信；如需 send-as，可使用启用的别名转发 source 指向本人邮箱，或在数据库中配置 `send_as_grants`。
-- 如果客户端随后又通过 IMAP APPEND 写入自己的 Sent 副本，Maildir 同步会按 Sent 文件夹内的 `Message-ID` 去重。
-
-## 数据库支持
-
-API 现支持 SQLite、MySQL 8.4 和 PostgreSQL 16，SQLite 仍是默认数据库。MySQL/PostgreSQL 必须使用新的空数据库启动，系统不会自动迁移现有 SQLite 数据。
-
-外部数据库配置：
-
-- `LANQIN_DB_DRIVER=mysql` 或 `LANQIN_DB_DRIVER=postgres`
-- `LANQIN_DATABASE_URL`：MySQL DSN 或 PostgreSQL URL
-- 可通过 `LANQIN_DB_MAX_OPEN_CONNS`、`LANQIN_DB_MAX_IDLE_CONNS` 等变量调整连接池
-
-一体化部署支持 SQLite、MySQL 8.4 和 PostgreSQL 16。SQLite 仍是默认数据库；选择 MySQL/PostgreSQL 时，在基础 `docker-compose.yml` 上叠加对应文件即可。现有 SQLite 数据不会自动迁移，跨库导入应使用单独的数据迁移工具。
-
-```bash
-# SQLite（默认）
-docker compose --env-file deploy/.env -f deploy/docker-compose.yml up -d
-
-# MySQL 8.4
-docker compose --env-file deploy/.env -f deploy/docker-compose.yml -f deploy/docker-compose.mysql.yml up -d
-
-# PostgreSQL 16
-docker compose --env-file deploy/.env -f deploy/docker-compose.yml -f deploy/docker-compose.postgres.yml up -d
-```
-
-两种外部数据库模式仍只运行一个 `lanqin-email` 主容器，仅额外增加一个数据库容器。具体必填变量见 `deploy/.env.example`。
-
-## License
-
-Copyright (c) 2026 LanQin996.
-
-LanQin Email 采用 [GNU 通用公共许可证第 3 版（仅限此版本）](./LICENSE)（`GPL-3.0-only`）。
-
-本许可证自引入此次许可证变更的提交起适用。此前已按 MIT 许可证发布的版本仍适用其原有 MIT 条款；此次变更不撤销这些版本已经授予的许可。
-
-第三方组件保留各自的许可证和版权声明。
-
-
-## Star 趋势
-
-<a href="https://www.star-history.com/?repos=LanQin996%2FLanQin-Email&type=date&legend=top-left">
- <picture>
-   <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/chart?repos=LanQin996/LanQin-Email&type=date&theme=dark&legend=top-left" />
-   <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/chart?repos=LanQin996/LanQin-Email&type=date&legend=top-left" />
-   <img alt="Star History Chart" src="https://api.star-history.com/chart?repos=LanQin996/LanQin-Email&type=date&legend=top-left" />
- </picture>
-</a>
-
-友情链接：[LINUX DO](https://linux.do/) —— 新的理想型社区
-
+项目沿用 **GPL-3.0-only**，完整文本见 [LICENSE](LICENSE)，来源及定制说明见 [NOTICE.md](NOTICE.md)。原版权与许可声明保持。
