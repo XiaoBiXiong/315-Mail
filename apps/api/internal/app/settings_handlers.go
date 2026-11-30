@@ -127,19 +127,13 @@ func (a *App) handlePublicSettings(w http.ResponseWriter, r *http.Request) {
 	linuxDoEnabled := a.linuxDoEnabled()
 	settings := PublicSettings{OpenRegistration: a.cfg.OpenRegistration, InviteRegistrationEnabled: a.cfg.InviteRegistrationEnabled, TurnstileEnabled: enabled, TurnstileSiteKey: a.cfg.TurnstileSiteKey, PublicHostname: a.cfg.PublicHostname, SiteTitle: a.cfg.SiteTitle, MailAutoRefresh: a.cfg.MailAutoRefresh, MailRefreshMs: refreshSeconds * 1000, ExternalIMAPEnabled: a.cfg.ExternalIMAPEnabled, LinuxDoSSOEnabled: linuxDoEnabled, LinuxDoRegistrationEnabled: linuxDoEnabled && a.cfg.LinuxDoRegistrationEnabled}
 
-	// Include available domains for mailbox creation during registration
 	if a.cfg.OpenRegistration || a.cfg.InviteRegistrationEnabled || (linuxDoEnabled && a.cfg.LinuxDoRegistrationEnabled) {
-		rows, err := a.db.QueryContext(r.Context(), `SELECT id, name FROM domains WHERE status='active' ORDER BY name`)
-		if err == nil {
-			defer rows.Close()
-			for rows.Next() {
-				var d PublicDomain
-				if err := rows.Scan(&d.ID, &d.Name); err != nil {
-					continue
-				}
-				settings.MailboxDomains = append(settings.MailboxDomains, d)
-			}
+		domains, err := a.registrationPublicDomains(r.Context())
+		if err != nil {
+			respondError(w, http.StatusInternalServerError, "无法加载邮箱域名")
+			return
 		}
+		settings.MailboxDomains = domains
 	}
 
 	respondJSON(w, http.StatusOK, settings)

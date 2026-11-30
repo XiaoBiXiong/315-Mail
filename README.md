@@ -1,4 +1,6 @@
-# LanQin Email
+# 315Mail
+
+This fork contains the customized 315Mail source currently deployed as of 2026-11-30, based on [LanQin Email](https://github.com/LanQin996/LanQin-Email). Upstream attribution and the GPL-3.0-only license are preserved. See [customizations and source-build instructions](docs/315MAIL_CUSTOMIZATION.md). Production databases, messages, attachments, credentials and private deployment settings are not part of this repository.
 
 [![English](https://img.shields.io/badge/English-README-blue)](./README.md)
 [![简体中文](https://img.shields.io/badge/%E7%AE%80%E4%BD%93%E4%B8%AD%E6%96%87-README-green)](./README.zh-CN.md)
@@ -168,11 +170,13 @@ When Linux.do registration is enabled, you may select a permission group that ev
 
 ## Permission Group Quotas
 
-Every permission group carries a quota set, edited in **Admin > Permission Groups**: attachment size, SMTP recipients per day and messages per minute, IMAP and POP3 commands per minute, the number of mailboxes a user may create, and how many mailboxes they may create per day. **`0` means unlimited** for every one of these fields. A user who belongs to several groups receives the most generous value of each field.
+Every permission group carries a quota set, edited in **Admin > Permission Groups**: total account storage, attachment size, SMTP recipients per day and messages per minute, IMAP and POP3 authentication checks per minute, the number of mailboxes a user may own, and how many mailboxes they may create per day. **`0` means unlimited** for every one of these fields. A user who belongs to several groups receives the most generous value of each field. The IMAP/POP3 limits apply to Dovecot authentication policy checks, not commands in an already authenticated connection. Authentication result reports do not consume a second allowance.
+
+All mailboxes owned by one user share that user's total storage allowance. There is no independent per-mailbox storage quota or 1024 MB registration default. The legacy database column is retained only for backup compatibility and is ignored; legacy API inputs are accepted but ignored. Dovecot computes a mailbox's allowance from the owner's total minus the indexed usage of the owner's other mailboxes. Its allowance refreshes at user lookup; simultaneous persistent IMAP sessions are not an atomic account-wide storage reservation.
 
 The daily SMTP allowance is charged **per recipient**, so one message addressed to 10 people costs 10; the per-minute allowance still counts **messages**, since its job is to throttle request rate. A single message carries at most 100 recipients across To/CC/BCC after deduplication and at most 20 attachments, and the attachment size limit applies to each attachment individually.
 
-The mailbox quota counts **every mailbox ever created** for the user, including mailboxes that were later deleted, so deleting a mailbox does not hand the allowance back. This is what prevents a user from cycling create and delete to exceed the limit. Self-service requests under **Profile > Mailboxes** are refused once the limit is reached; mailboxes created by an administrator or through the Open API are allowed past it but still count towards the total. The default allowance for regular users is 3 mailboxes.
+The mailbox count allowance counts currently owned mailboxes, including mailboxes retained during the release recovery period. Permanent release returns the allowance; lifetime creation remains available as a separate statistic. Self-service requests under **Profile > Mailboxes** are refused once the limit is reached; mailboxes created by an administrator or through the Open API are allowed past it but still count towards the total. The default allowance for regular users is 3 mailboxes.
 
 The per-day limit applies on top of the total, so both must pass. It uses a rolling 24 hour window rather than a calendar day, which stops one mailbox at 23:59 and another at 00:01 from defeating a limit of one per day. **Unused allowance does not accumulate**: skipping a day never grants two the next day. The default is 1 per day, so an upgraded deployment starts enforcing it immediately; set it to `0` to restore the previous unlimited behaviour.
 

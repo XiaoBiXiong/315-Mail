@@ -2,13 +2,7 @@ import { uiText, useLanguage as useUiLanguage } from "@/lib/language"
 import { Button } from "@/components/ui/button"
 
 export function AuthLoading() {
-  useUiLanguage()
-
-  return (
-    <div className="grid min-h-screen place-items-center text-muted-foreground">
-      {uiText("加载中...")}
-    </div>
-  )
+  return <div aria-busy="true" className="min-h-screen bg-background" />
 }
 
 export function AuthError({ message, onRetry }: { message: string; onRetry: () => void }) {

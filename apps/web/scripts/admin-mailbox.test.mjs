@@ -130,7 +130,6 @@ test("add mailbox only selects existing users and submits no user-creation field
       domainId: "dom_test",
       localPart: "synthetic",
       displayName: "Synthetic",
-      quotaMb: 1024,
       userId: active.id,
     })
   }

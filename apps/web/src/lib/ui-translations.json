@@ -1,5 +1,192 @@
 {
-  "从云端发现备份": { "en": "Discover cloud backups", "zh-TW": "從雲端探索備份" },
+  "请先恢复邮箱再修改设置": {
+    "en": "Restore the mailbox before editing its settings",
+    "zh-TW": "請先恢復信箱再修改設定"
+  },
+  "至少保留一个可用邮箱": {
+    "en": "Keep at least one usable mailbox",
+    "zh-TW": "至少保留一個可用信箱"
+  },
+  "请先解除统一收件或处理待发送邮件，再释放邮箱": {
+    "en": "Remove collection routing or resolve pending deliveries before releasing the mailbox",
+    "zh-TW": "請先解除統一收件或處理待傳送郵件，再釋放信箱"
+  },
+  "请先更换统一收件的目标邮箱": {
+    "en": "Change the collection target mailbox first",
+    "zh-TW": "請先更換統一收件的目標信箱"
+  },
+  "邮箱保留期已结束，无法恢复": {
+    "en": "The retention period has ended; the mailbox cannot be restored",
+    "zh-TW": "信箱保留期已結束，無法恢復"
+  },
+  "邮箱当前无法恢复，请刷新列表": {
+    "en": "This mailbox cannot be restored right now; refresh the list",
+    "zh-TW": "信箱目前無法恢復，請重新整理清單"
+  },
+  "邮箱域名或账号已停用，无法恢复": {
+    "en": "The mailbox domain or account is disabled; restoration is unavailable",
+    "zh-TW": "信箱網域或帳號已停用，無法恢復"
+  },
+  "邮箱当前未启用，无法执行此操作": {
+    "en": "The mailbox is inactive; this action is unavailable",
+    "zh-TW": "信箱目前未啟用，無法執行此操作"
+  },
+  "请检查邮箱备注、分组和排序设置": {
+    "en": "Check the mailbox note, group and ordering settings",
+    "zh-TW": "請檢查信箱備註、分組和排序設定"
+  },
+  "已保存": {
+    "en": "Saved",
+    "zh-TW": "已儲存"
+  },
+  "上移": {
+    "en": "Move up",
+    "zh-TW": "上移"
+  },
+  "下移": {
+    "en": "Move down",
+    "zh-TW": "下移"
+  },
+  "联系方式": {
+    "en": "Contact details",
+    "zh-TW": "聯絡方式"
+  },
+  "小时": {
+    "en": "Hours",
+    "zh-TW": "小時"
+  },
+  "全部域名": {
+    "en": "All domains",
+    "zh-TW": "全部網域"
+  },
+  "共享权限": {
+    "en": "Sharing permissions",
+    "zh-TW": "共享權限"
+  },
+  "提交中...": {
+    "en": "Submitting...",
+    "zh-TW": "提交中..."
+  },
+  "已拒绝": {
+    "en": "Declined",
+    "zh-TW": "已拒絕"
+  },
+  "归档列表": {
+    "en": "Archive list",
+    "zh-TW": "封存清單"
+  },
+  "邮件夹排序": {
+    "en": "Sort mail folders",
+    "zh-TW": "郵件夾排序"
+  },
+  "拖动排序：{0}": {
+    "en": "Drag to reorder: {0}",
+    "zh-TW": "拖曳排序：{0}"
+  },
+  "拖动或使用上下方向键排序": {
+    "en": "Drag or use arrow keys to reorder",
+    "zh-TW": "拖曳或使用上下方向鍵排序"
+  },
+  "上移：{0}": {
+    "en": "Move up: {0}",
+    "zh-TW": "上移：{0}"
+  },
+  "下移：{0}": {
+    "en": "Move down: {0}",
+    "zh-TW": "下移：{0}"
+  },
+  "已取消拖动": {
+    "en": "Drag cancelled",
+    "zh-TW": "已取消拖曳"
+  },
+  "顺序已调整": {
+    "en": "Order updated",
+    "zh-TW": "順序已調整"
+  },
+  "总容量 MB": {
+    "en": "Total capacity (MB)",
+    "zh-TW": "總容量 MB"
+  },
+  "总容量": {
+    "en": "Total capacity",
+    "zh-TW": "總容量"
+  },
+  "总容量 {0}": {
+    "en": "Total capacity {0}",
+    "zh-TW": "總容量 {0}"
+  },
+  "总容量 {0}%": {
+    "en": "Total capacity {0}%",
+    "zh-TW": "總容量 {0}%"
+  },
+  "容量与邮箱": {
+    "en": "Storage and mailboxes",
+    "zh-TW": "容量與信箱"
+  },
+  "发送限制": {
+    "en": "Sending limits",
+    "zh-TW": "傳送限制"
+  },
+  "客户端限制": {
+    "en": "Client limits",
+    "zh-TW": "用戶端限制"
+  },
+  "用户总容量已满，请清理邮件或联系管理员": {
+    "en": "Your total storage is full. Delete mail or contact an administrator",
+    "zh-TW": "使用者總容量已滿，請清理郵件或聯絡管理員"
+  },
+  "邮箱转移已完成": {
+    "en": "Mailbox transfer completed",
+    "zh-TW": "信箱轉移已完成"
+  },
+  "登录主邮箱不能转移": {
+    "en": "The sign-in mailbox cannot be transferred",
+    "zh-TW": "登入主信箱不能轉移"
+  },
+  "目标用户不可用": {
+    "en": "The recipient account is unavailable",
+    "zh-TW": "目標使用者無法使用"
+  },
+  "该邮箱已有待处理转移请求": {
+    "en": "This mailbox already has a pending transfer request",
+    "zh-TW": "此信箱已有待處理轉移請求"
+  },
+  "转移请求已发起，等待接收方确认": {
+    "en": "Transfer requested; awaiting recipient confirmation",
+    "zh-TW": "轉移請求已發起，等待接收方確認"
+  },
+  "转移请求失败": {
+    "en": "Transfer request failed",
+    "zh-TW": "轉移請求失敗"
+  },
+  "已拒绝转移请求": {
+    "en": "Transfer request rejected",
+    "zh-TW": "已拒絕轉移請求"
+  },
+  "已取消转移请求": {
+    "en": "Transfer request cancelled",
+    "zh-TW": "已取消轉移請求"
+  },
+  "转移请求处理失败": {
+    "en": "Unable to resolve transfer request",
+    "zh-TW": "轉移請求處理失敗"
+  },
+  "等待接收方确认": {
+    "en": "Awaiting recipient confirmation",
+    "zh-TW": "等待接收方確認"
+  },
+  "转移请求已失效，请刷新后重试": {
+    "en": "Transfer request is no longer pending; refresh and retry",
+    "zh-TW": "轉移請求已失效，請重新整理後重試"
+  },
+  "邮箱归属已变化，请刷新后重试": {
+    "en": "Mailbox ownership changed; refresh and retry",
+    "zh-TW": "信箱歸屬已變更，請重新整理後重試"
+  },
+  "从云端发现备份": {
+    "en": "Discover cloud backups",
+    "zh-TW": "從雲端探索備份"
+  },
   "原 Google Drive 文件夹 ID（可选）": {
     "en": "Original Google Drive folder ID (optional)",
     "zh-TW": "原 Google Drive 資料夾 ID（選填）"
@@ -20,7 +207,10 @@
     "en": "Enable and authorize a backup destination first",
     "zh-TW": "請先啟用並授權一個備份地點"
   },
-  "开始发现": { "en": "Start discovery", "zh-TW": "開始探索" },
+  "开始发现": {
+    "en": "Start discovery",
+    "zh-TW": "開始探索"
+  },
   "已认证云端索引 {0} 份": {
     "en": "Authenticated cloud indexes: {0}",
     "zh-TW": "已驗證雲端索引 {0} 份"
@@ -37,9 +227,18 @@
     "en": "No verifiable cloud backup indexes found",
     "zh-TW": "未找到可驗證的雲端備份索引"
   },
-  "索引记录完成时间": { "en": "Completion time recorded by index", "zh-TW": "索引記錄完成時間" },
-  "云端对象标识": { "en": "Cloud object identifier", "zh-TW": "雲端物件識別碼" },
-  "原备份地点 ID": { "en": "Original backup destination ID", "zh-TW": "原備份地點 ID" },
+  "索引记录完成时间": {
+    "en": "Completion time recorded by index",
+    "zh-TW": "索引記錄完成時間"
+  },
+  "云端对象标识": {
+    "en": "Cloud object identifier",
+    "zh-TW": "雲端物件識別碼"
+  },
+  "原备份地点 ID": {
+    "en": "Original backup destination ID",
+    "zh-TW": "原備份地點 ID"
+  },
   "此备份超过本实例恢复上限 {0}；请使用独立 CLI": {
     "en": "This backup exceeds this instance's recovery limit of {0}; use the standalone CLI",
     "zh-TW": "此備份超過本實例還原上限 {0}；請使用獨立 CLI"
@@ -52,8 +251,14 @@
     "en": "Download using the authenticated cloud index, then verify encrypted content, decryption and database. The index does not guarantee data availability; failures leave current mail unchanged",
     "zh-TW": "依已驗證的雲端索引下載，再驗證密文、解密與資料庫；索引不保證資料仍存在，失敗不會覆蓋目前郵件"
   },
-  "云端发现完成": { "en": "Cloud discovery completed", "zh-TW": "雲端探索完成" },
-  "云端发现失败": { "en": "Cloud discovery failed", "zh-TW": "雲端探索失敗" },
+  "云端发现完成": {
+    "en": "Cloud discovery completed",
+    "zh-TW": "雲端探索完成"
+  },
+  "云端发现失败": {
+    "en": "Cloud discovery failed",
+    "zh-TW": "雲端探索失敗"
+  },
   "正在发现和认证云端索引": {
     "en": "Discovering and authenticating cloud indexes",
     "zh-TW": "正在探索並驗證雲端索引"
@@ -70,9 +275,18 @@
     "en": "Cloud discovery timed out; check the network and try again",
     "zh-TW": "雲端探索逾時，請檢查網路後再試"
   },
-  "查看发现任务 {0}": { "en": "View discovery task {0}", "zh-TW": "查看探索任務 {0}" },
-  "云端发现": { "en": "Cloud discovery", "zh-TW": "雲端探索" },
-  "云端发现任务": { "en": "Cloud discovery task", "zh-TW": "雲端探索任務" },
+  "查看发现任务 {0}": {
+    "en": "View discovery task {0}",
+    "zh-TW": "查看探索任務 {0}"
+  },
+  "云端发现": {
+    "en": "Cloud discovery",
+    "zh-TW": "雲端探索"
+  },
+  "云端发现任务": {
+    "en": "Cloud discovery task",
+    "zh-TW": "雲端探索任務"
+  },
   "云端发现只验证索引；列表不保证完整、最新或远端文件仍可恢复": {
     "en": "Cloud discovery verifies indexes only. The list does not guarantee completeness, freshness or recoverable remote files",
     "zh-TW": "雲端探索僅驗證索引；清單不保證完整、最新或遠端檔案仍可還原"
@@ -81,8 +295,14 @@
     "en": "The original Google Drive folder must be visible to the current authorization; changing OAuth clients may prevent access to old folders",
     "zh-TW": "原 Google Drive 資料夾須對目前授權可見；更換 OAuth 用戶端可能無法存取舊資料夾"
   },
-  "保存发现报告": { "en": "Save discovery report", "zh-TW": "儲存探索報告" },
-  "取消云端发现": { "en": "Cancel cloud discovery", "zh-TW": "取消雲端探索" },
+  "保存发现报告": {
+    "en": "Save discovery report",
+    "zh-TW": "儲存探索報告"
+  },
+  "取消云端发现": {
+    "en": "Cancel cloud discovery",
+    "zh-TW": "取消雲端探索"
+  },
   "此任务已达到继续次数上限，请新建上传任务": {
     "en": "This task reached its continuation limit; create a new upload task",
     "zh-TW": "此任務已達繼續次數上限，請建立新的上傳任務"
@@ -127,7 +347,10 @@
     "en": "Remote file or progress verification failed; upload success was not confirmed",
     "zh-TW": "遠端檔案或進度驗證失敗，未確認上傳成功"
   },
-  "已继续上传 {0} 次": { "en": "Upload continuations: {0}", "zh-TW": "已繼續上傳 {0} 次" },
+  "已继续上传 {0} 次": {
+    "en": "Upload continuations: {0}",
+    "zh-TW": "已繼續上傳 {0} 次"
+  },
   "已确认传输 {0} / {1}": {
     "en": "Transfer acknowledged: {0} / {1}",
     "zh-TW": "已確認傳輸 {0} / {1}"
@@ -140,26 +363,62 @@
     "en": "A remote upload does not complete a decryption and recovery exercise; keep the report separately",
     "zh-TW": "遠端上傳不等於已完成解密還原演練；請獨立儲存報告"
   },
-  "继续上传": { "en": "Continue upload", "zh-TW": "繼續上傳" },
-  "备份与恢复任务": { "en": "Backup and recovery tasks", "zh-TW": "備份與還原任務" },
-  "保存恢复报告": { "en": "Save recovery report", "zh-TW": "儲存還原報告" },
-  "取消恢复验证": { "en": "Cancel recovery verification", "zh-TW": "取消還原驗證" },
-  "选择恢复副本": { "en": "Select recovery copy", "zh-TW": "選擇還原副本" },
-  "验证并暂存备份": { "en": "Verify and stage backup", "zh-TW": "驗證並暫存備份" },
-  "恢复此备份": { "en": "Recover this backup", "zh-TW": "還原此備份" },
+  "继续上传": {
+    "en": "Continue upload",
+    "zh-TW": "繼續上傳"
+  },
+  "备份与恢复任务": {
+    "en": "Backup and recovery tasks",
+    "zh-TW": "備份與還原任務"
+  },
+  "保存恢复报告": {
+    "en": "Save recovery report",
+    "zh-TW": "儲存還原報告"
+  },
+  "取消恢复验证": {
+    "en": "Cancel recovery verification",
+    "zh-TW": "取消還原驗證"
+  },
+  "选择恢复副本": {
+    "en": "Select recovery copy",
+    "zh-TW": "選擇還原副本"
+  },
+  "验证并暂存备份": {
+    "en": "Verify and stage backup",
+    "zh-TW": "驗證並暫存備份"
+  },
+  "恢复此备份": {
+    "en": "Recover this backup",
+    "zh-TW": "還原此備份"
+  },
   "服务器尚未配置私有恢复工作区": {
     "en": "The server has no private recovery workspace configured",
     "zh-TW": "伺服器尚未設定私有還原工作區"
   },
-  "加密文件大小": { "en": "Encrypted file size", "zh-TW": "加密檔案大小" },
+  "加密文件大小": {
+    "en": "Encrypted file size",
+    "zh-TW": "加密檔案大小"
+  },
   "使用本实例保存的成功上传收据下载，解密后检查格式、完整性和数据库；失败不会覆盖当前邮件": {
     "en": "Download using this instance's saved upload receipt, then decrypt and check the format, integrity and database; failures leave current mail intact",
     "zh-TW": "使用本實例儲存的成功上傳收據下載，解密後檢查格式、完整性與資料庫；失敗不會覆蓋目前郵件"
   },
-  "下一步": { "en": "Next", "zh-TW": "下一步" },
-  "上一步": { "en": "Back", "zh-TW": "上一步" },
-  "age 恢复私钥": { "en": "age recovery private key", "zh-TW": "age 還原私鑰" },
-  "当前管理员密码": { "en": "Current administrator password", "zh-TW": "目前管理員密碼" },
+  "下一步": {
+    "en": "Next",
+    "zh-TW": "下一步"
+  },
+  "上一步": {
+    "en": "Back",
+    "zh-TW": "上一步"
+  },
+  "age 恢复私钥": {
+    "en": "age recovery private key",
+    "zh-TW": "age 還原私鑰"
+  },
+  "当前管理员密码": {
+    "en": "Current administrator password",
+    "zh-TW": "目前管理員密碼"
+  },
   "两步验证码（已启用时必填）": {
     "en": "Two-factor code (required when enabled)",
     "zh-TW": "兩步驟驗證碼（已啟用時必填）"
@@ -172,7 +431,10 @@
     "en": "I confirm sending the recovery private key to this mail server to download, decrypt and verify this backup in isolation",
     "zh-TW": "我確認將還原私鑰提交給目前郵件伺服器，用於下載、解密並隔離驗證此次備份"
   },
-  "开始恢复验证": { "en": "Start recovery verification", "zh-TW": "開始還原驗證" },
+  "开始恢复验证": {
+    "en": "Start recovery verification",
+    "zh-TW": "開始還原驗證"
+  },
   "请填写恢复私钥和当前管理员密码": {
     "en": "Enter the recovery private key and current administrator password",
     "zh-TW": "請填寫還原私鑰與目前管理員密碼"
@@ -181,9 +443,18 @@
     "en": "Backup verified and staged in isolation",
     "zh-TW": "備份已驗證並隔離暫存"
   },
-  "恢复验证失败": { "en": "Recovery verification failed", "zh-TW": "還原驗證失敗" },
-  "正在解密和验证备份": { "en": "Decrypting and verifying backup", "zh-TW": "正在解密並驗證備份" },
-  "正在下载云端备份": { "en": "Downloading cloud backup", "zh-TW": "正在下載雲端備份" },
+  "恢复验证失败": {
+    "en": "Recovery verification failed",
+    "zh-TW": "還原驗證失敗"
+  },
+  "正在解密和验证备份": {
+    "en": "Decrypting and verifying backup",
+    "zh-TW": "正在解密並驗證備份"
+  },
+  "正在下载云端备份": {
+    "en": "Downloading cloud backup",
+    "zh-TW": "正在下載雲端備份"
+  },
   "备份下载或可信摘要校验失败，当前邮件未被覆盖": {
     "en": "Backup download or trusted checksum verification failed; current mail was not replaced",
     "zh-TW": "備份下載或可信摘要驗證失敗，目前郵件未被覆蓋"
@@ -204,13 +475,34 @@
     "en": "Recovery verification was interrupted; submit a new recovery task",
     "zh-TW": "還原驗證中斷，請重新提交還原任務"
   },
-  "查看恢复任务 {0}": { "en": "View recovery task {0}", "zh-TW": "檢視還原任務 {0}" },
-  "恢复验证": { "en": "Recovery verification", "zh-TW": "還原驗證" },
-  "恢复任务": { "en": "Recovery task", "zh-TW": "還原任務" },
-  "备份创建时间": { "en": "Backup creation time", "zh-TW": "備份建立時間" },
-  "数据库类型": { "en": "Database type", "zh-TW": "資料庫類型" },
-  "归档格式版本": { "en": "Archive format version", "zh-TW": "封存格式版本" },
-  "备份范围": { "en": "Backup scope", "zh-TW": "備份範圍" },
+  "查看恢复任务 {0}": {
+    "en": "View recovery task {0}",
+    "zh-TW": "檢視還原任務 {0}"
+  },
+  "恢复验证": {
+    "en": "Recovery verification",
+    "zh-TW": "還原驗證"
+  },
+  "恢复任务": {
+    "en": "Recovery task",
+    "zh-TW": "還原任務"
+  },
+  "备份创建时间": {
+    "en": "Backup creation time",
+    "zh-TW": "備份建立時間"
+  },
+  "数据库类型": {
+    "en": "Database type",
+    "zh-TW": "資料庫類型"
+  },
+  "归档格式版本": {
+    "en": "Archive format version",
+    "zh-TW": "封存格式版本"
+  },
+  "备份范围": {
+    "en": "Backup scope",
+    "zh-TW": "備份範圍"
+  },
   "恢复验证只写入隔离工作区；当前邮件未被覆盖，正式切换需要维护窗口和回滚准备": {
     "en": "Recovery verification writes only to the isolated workspace; current mail was not replaced. Production activation requires a maintenance window and rollback preparation",
     "zh-TW": "還原驗證只寫入隔離工作區；目前郵件未被覆蓋，正式切換需要維護時段與回復準備"
@@ -231,10 +523,22 @@
     "en": "This remote copy is missing or inaccessible",
     "zh-TW": "此遠端副本不存在或無法存取"
   },
-  "远端保留策略": { "en": "Remote retention", "zh-TW": "遠端保留策略" },
-  "保留最近 {0} 份": { "en": "Keep the latest {0}", "zh-TW": "保留最近 {0} 份" },
-  "自动清理已关闭": { "en": "Automatic cleanup disabled", "zh-TW": "自動清理已關閉" },
-  "设置保留策略": { "en": "Configure retention", "zh-TW": "設定保留策略" },
+  "远端保留策略": {
+    "en": "Remote retention",
+    "zh-TW": "遠端保留策略"
+  },
+  "保留最近 {0} 份": {
+    "en": "Keep the latest {0}",
+    "zh-TW": "保留最近 {0} 份"
+  },
+  "自动清理已关闭": {
+    "en": "Automatic cleanup disabled",
+    "zh-TW": "自動清理已關閉"
+  },
+  "设置保留策略": {
+    "en": "Configure retention",
+    "zh-TW": "設定保留策略"
+  },
   "保留份数（0 关闭，1 至 100）": {
     "en": "Copies to keep (0 disables, 1 to 100)",
     "zh-TW": "保留份數（0 關閉，1 至 100）"
@@ -283,14 +587,26 @@
     "en": "The Google Drive authorization URL is invalid; contact the administrator",
     "zh-TW": "Google Drive 授權網址無效，請聯絡管理員"
   },
-  "Google Drive 已授权": { "en": "Google Drive authorized", "zh-TW": "Google Drive 已授權" },
+  "Google Drive 已授权": {
+    "en": "Google Drive authorized",
+    "zh-TW": "Google Drive 已授權"
+  },
   "Google Drive 需要授权": {
     "en": "Google Drive authorization required",
     "zh-TW": "Google Drive 需要授權"
   },
-  "正在准备授权...": { "en": "Preparing authorization...", "zh-TW": "正在準備授權..." },
-  "重新授权 Google Drive": { "en": "Reauthorize Google Drive", "zh-TW": "重新授權 Google Drive" },
-  "授权 Google Drive": { "en": "Authorize Google Drive", "zh-TW": "授權 Google Drive" },
+  "正在准备授权...": {
+    "en": "Preparing authorization...",
+    "zh-TW": "正在準備授權..."
+  },
+  "重新授权 Google Drive": {
+    "en": "Reauthorize Google Drive",
+    "zh-TW": "重新授權 Google Drive"
+  },
+  "授权 Google Drive": {
+    "en": "Authorize Google Drive",
+    "zh-TW": "授權 Google Drive"
+  },
   "每次授权会创建独立备份文件夹，不删除旧目录；仅申请应用文件权限": {
     "en": "Each authorization creates a separate backup folder without deleting old folders; only app-file access is requested",
     "zh-TW": "每次授權會建立獨立備份資料夾，不刪除舊目錄；僅申請應用程式檔案權限"
@@ -307,7 +623,10 @@
     "en": "Google Drive authorization did not complete; authorize again",
     "zh-TW": "Google Drive 授權未完成，請重新授權"
   },
-  "Google Drive 文件夹 ID": { "en": "Google Drive folder ID", "zh-TW": "Google Drive 資料夾 ID" },
+  "Google Drive 文件夹 ID": {
+    "en": "Google Drive folder ID",
+    "zh-TW": "Google Drive 資料夾 ID"
+  },
   "授权后自动创建": {
     "en": "Created automatically after authorization",
     "zh-TW": "授權後自動建立"
@@ -316,18 +635,54 @@
     "en": "Save the destination, then authorize with Google OAuth; no Drive password, token or folder ID is entered",
     "zh-TW": "儲存地點後透過 Google OAuth 授權；無需填寫網路硬碟密碼、權杖或資料夾 ID"
   },
-  "未启用计划": { "en": "Schedule disabled", "zh-TW": "未啟用排程" },
-  "计划已启用": { "en": "Schedule enabled", "zh-TW": "排程已啟用" },
-  "每日备份计划": { "en": "Daily backup schedule", "zh-TW": "每日備份排程" },
-  "设置计划": { "en": "Configure schedule", "zh-TW": "設定排程" },
-  "每日执行时间": { "en": "Daily run time", "zh-TW": "每日執行時間" },
-  "下次触发": { "en": "Next trigger", "zh-TW": "下次觸發" },
-  "未安排": { "en": "Not scheduled", "zh-TW": "未安排" },
-  "最近入队任务": { "en": "Last queued job", "zh-TW": "最近入佇列任務" },
-  "刷新备份计划": { "en": "Refresh backup schedules", "zh-TW": "重新整理備份排程" },
-  "设置每日备份计划": { "en": "Configure daily backup", "zh-TW": "設定每日備份排程" },
-  "启用每日计划": { "en": "Enable daily schedule", "zh-TW": "啟用每日排程" },
-  "IANA 时区": { "en": "IANA time zone", "zh-TW": "IANA 時區" },
+  "未启用计划": {
+    "en": "Schedule disabled",
+    "zh-TW": "未啟用排程"
+  },
+  "计划已启用": {
+    "en": "Schedule enabled",
+    "zh-TW": "排程已啟用"
+  },
+  "每日备份计划": {
+    "en": "Daily backup schedule",
+    "zh-TW": "每日備份排程"
+  },
+  "设置计划": {
+    "en": "Configure schedule",
+    "zh-TW": "設定排程"
+  },
+  "每日执行时间": {
+    "en": "Daily run time",
+    "zh-TW": "每日執行時間"
+  },
+  "下次触发": {
+    "en": "Next trigger",
+    "zh-TW": "下次觸發"
+  },
+  "未安排": {
+    "en": "Not scheduled",
+    "zh-TW": "未安排"
+  },
+  "最近入队任务": {
+    "en": "Last queued job",
+    "zh-TW": "最近入佇列任務"
+  },
+  "刷新备份计划": {
+    "en": "Refresh backup schedules",
+    "zh-TW": "重新整理備份排程"
+  },
+  "设置每日备份计划": {
+    "en": "Configure daily backup",
+    "zh-TW": "設定每日備份排程"
+  },
+  "启用每日计划": {
+    "en": "Enable daily schedule",
+    "zh-TW": "啟用每日排程"
+  },
+  "IANA 时区": {
+    "en": "IANA time zone",
+    "zh-TW": "IANA 時區"
+  },
   "计划公钥已变化，请重新确认计划": {
     "en": "The encryption key changed; reconfirm the schedule",
     "zh-TW": "排程公鑰已變更，請重新確認排程"
@@ -376,11 +731,26 @@
     "en": "Online backup is unavailable; check server configuration",
     "zh-TW": "線上備份暫時無法使用，請檢查伺服器設定"
   },
-  "正在采集数据": { "en": "Collecting data", "zh-TW": "正在採集資料" },
-  "正在加密归档": { "en": "Encrypting archive", "zh-TW": "正在加密封存檔" },
-  "正在执行备份": { "en": "Running backup", "zh-TW": "正在執行備份" },
-  "备份完成": { "en": "Backup completed", "zh-TW": "備份完成" },
-  "备份失败": { "en": "Backup failed", "zh-TW": "備份失敗" },
+  "正在采集数据": {
+    "en": "Collecting data",
+    "zh-TW": "正在採集資料"
+  },
+  "正在加密归档": {
+    "en": "Encrypting archive",
+    "zh-TW": "正在加密封存檔"
+  },
+  "正在执行备份": {
+    "en": "Running backup",
+    "zh-TW": "正在執行備份"
+  },
+  "备份完成": {
+    "en": "Backup completed",
+    "zh-TW": "備份完成"
+  },
+  "备份失败": {
+    "en": "Backup failed",
+    "zh-TW": "備份失敗"
+  },
   "云端恢复索引已验证": {
     "en": "Cloud recovery index verified",
     "zh-TW": "雲端還原索引已驗證"
@@ -417,18 +787,42 @@
     "en": "Select 1 to 16 backup destinations",
     "zh-TW": "請選擇 1 到 16 個備份地點"
   },
-  "备份与上传任务": { "en": "Backup and upload tasks", "zh-TW": "備份與上傳任務" },
-  "新建备份": { "en": "New backup", "zh-TW": "新增備份" },
-  "在线备份": { "en": "Online backup", "zh-TW": "線上備份" },
-  "归档上传": { "en": "Archive upload", "zh-TW": "封存檔上傳" },
-  "新建在线备份": { "en": "Create online backup", "zh-TW": "新增線上備份" },
+  "备份与上传任务": {
+    "en": "Backup and upload tasks",
+    "zh-TW": "備份與上傳任務"
+  },
+  "新建备份": {
+    "en": "New backup",
+    "zh-TW": "新增備份"
+  },
+  "在线备份": {
+    "en": "Online backup",
+    "zh-TW": "線上備份"
+  },
+  "归档上传": {
+    "en": "Archive upload",
+    "zh-TW": "封存檔上傳"
+  },
+  "新建在线备份": {
+    "en": "Create online backup",
+    "zh-TW": "新增線上備份"
+  },
   "后台不停服采集数据库、邮件、附件与 DKIM，加密后上传；未索引邮件隔离保存，不是生产覆盖恢复": {
     "en": "Collect the database, mail, attachments and DKIM without stopping services, then encrypt and upload; unindexed mail stays quarantined. This is not an in-place production restore",
     "zh-TW": "後台不停服採集資料庫、郵件、附件與 DKIM，加密後上傳；未索引郵件隔離儲存，不是生產覆蓋還原"
   },
-  "加密公钥": { "en": "Encryption public key", "zh-TW": "加密公鑰" },
-  "创建备份任务": { "en": "Create backup task", "zh-TW": "建立備份任務" },
-  "备份任务": { "en": "Backup task", "zh-TW": "備份任務" },
+  "加密公钥": {
+    "en": "Encryption public key",
+    "zh-TW": "加密公鑰"
+  },
+  "创建备份任务": {
+    "en": "Create backup task",
+    "zh-TW": "建立備份任務"
+  },
+  "备份任务": {
+    "en": "Backup task",
+    "zh-TW": "備份任務"
+  },
   "已采集邮件 {0} 封、草稿 {1} 封、附件 {2} 个": {
     "en": "Collected mail: {0}; drafts: {1}; attachments: {2}",
     "zh-TW": "已採集郵件 {0} 封、草稿 {1} 封、附件 {2} 個"
@@ -437,21 +831,42 @@
     "en": "Unindexed candidates: {0} (quarantined); external cached records: {1}",
     "zh-TW": "未索引候選 {0} 封（隔離儲存）；外部快取記錄 {1} 筆"
   },
-  "取消备份": { "en": "Cancel backup", "zh-TW": "取消備份" },
+  "取消备份": {
+    "en": "Cancel backup",
+    "zh-TW": "取消備份"
+  },
   "可新建不停服在线备份或上传已有归档；生产覆盖恢复尚未接入": {
     "en": "Create online backups without stopping services or upload existing archives; production overwrite recovery is not connected",
     "zh-TW": "可新增不停服線上備份或上傳既有封存檔；生產覆蓋還原尚未接入"
   },
-  "备份地点": { "zh-TW": "備份地點", "en": "Backup destinations" },
-  "最近成功上传": { "zh-TW": "最近成功上傳", "en": "Last successful upload" },
-  "暂无成功记录": { "zh-TW": "暫無成功紀錄", "en": "No successful uploads yet" },
+  "备份地点": {
+    "zh-TW": "備份地點",
+    "en": "Backup destinations"
+  },
+  "最近成功上传": {
+    "zh-TW": "最近成功上傳",
+    "en": "Last successful upload"
+  },
+  "暂无成功记录": {
+    "zh-TW": "暫無成功紀錄",
+    "en": "No successful uploads yet"
+  },
   "后台可上传已发布的加密归档；不停服快照生成与恢复尚未接入": {
     "zh-TW": "後台可上傳已發布的加密封存檔；不停機快照產生與還原尚未接入",
     "en": "Published encrypted artifacts can be uploaded; zero-downtime snapshot creation and recovery are not connected yet"
   },
-  "上传中": { "zh-TW": "上傳中", "en": "Uploading" },
-  "上传完成": { "zh-TW": "上傳完成", "en": "Upload completed" },
-  "上传失败": { "zh-TW": "上傳失敗", "en": "Upload failed" },
+  "上传中": {
+    "zh-TW": "上傳中",
+    "en": "Uploading"
+  },
+  "上传完成": {
+    "zh-TW": "上傳完成",
+    "en": "Upload completed"
+  },
+  "上传失败": {
+    "zh-TW": "上傳失敗",
+    "en": "Upload failed"
+  },
   "任务中断，远端结果可能不确定": {
     "zh-TW": "任務中斷，遠端結果可能不確定",
     "en": "Task interrupted; remote outcome may be uncertain"
@@ -460,7 +875,10 @@
     "zh-TW": "地點設定已變更，需重新提交任務",
     "en": "Destination configuration changed; submit a new task"
   },
-  "远端拒绝访问": { "zh-TW": "遠端拒絕存取", "en": "Remote access denied" },
+  "远端拒绝访问": {
+    "zh-TW": "遠端拒絕存取",
+    "en": "Remote access denied"
+  },
   "存储地址被安全策略拒绝": {
     "zh-TW": "儲存位址遭安全政策拒絕",
     "en": "Storage address blocked by security policy"
@@ -469,7 +887,10 @@
     "zh-TW": "儲存伺服器憑證驗證失敗",
     "en": "Storage server certificate verification failed"
   },
-  "上传超时": { "zh-TW": "上傳逾時", "en": "Upload timed out" },
+  "上传超时": {
+    "zh-TW": "上傳逾時",
+    "en": "Upload timed out"
+  },
   "加密归档不可用或校验失败": {
     "zh-TW": "加密封存檔無法使用或驗證失敗",
     "en": "Encrypted artifact unavailable or verification failed"
@@ -482,9 +903,18 @@
     "zh-TW": "請選擇封存檔及 1 到 16 個地點",
     "en": "Select an artifact and 1 to 16 destinations"
   },
-  "归档上传任务": { "zh-TW": "封存檔上傳任務", "en": "Artifact upload tasks" },
-  "刷新上传任务": { "zh-TW": "重新整理上傳任務", "en": "Refresh upload tasks" },
-  "上传归档": { "zh-TW": "上傳封存檔", "en": "Upload artifact" },
+  "归档上传任务": {
+    "zh-TW": "封存檔上傳任務",
+    "en": "Artifact upload tasks"
+  },
+  "刷新上传任务": {
+    "zh-TW": "重新整理上傳任務",
+    "en": "Refresh upload tasks"
+  },
+  "上传归档": {
+    "zh-TW": "上傳封存檔",
+    "en": "Upload artifact"
+  },
   "请先配置 LANQIN_BACKUP_ARTIFACT_DIR 并由宿主机发布加密归档": {
     "zh-TW": "請先設定 LANQIN_BACKUP_ARTIFACT_DIR 並由主機發布加密封存檔",
     "en": "Configure LANQIN_BACKUP_ARTIFACT_DIR and publish an encrypted artifact from the host first"
@@ -493,31 +923,70 @@
     "zh-TW": "暫無已發布的加密封存檔",
     "en": "No published encrypted artifacts"
   },
-  "暂无上传任务": { "zh-TW": "暫無上傳任務", "en": "No upload tasks" },
-  "查看上传任务 {0}": { "zh-TW": "檢視上傳任務 {0}", "en": "View upload task {0}" },
-  "最新任务": { "zh-TW": "最新任務", "en": "Latest tasks" },
-  "更早任务": { "zh-TW": "更早任務", "en": "Older tasks" },
-  "上传加密归档": { "zh-TW": "上傳加密封存檔", "en": "Upload encrypted artifact" },
+  "暂无上传任务": {
+    "zh-TW": "暫無上傳任務",
+    "en": "No upload tasks"
+  },
+  "查看上传任务 {0}": {
+    "zh-TW": "檢視上傳任務 {0}",
+    "en": "View upload task {0}"
+  },
+  "最新任务": {
+    "zh-TW": "最新任務",
+    "en": "Latest tasks"
+  },
+  "更早任务": {
+    "zh-TW": "更早任務",
+    "en": "Older tasks"
+  },
+  "上传加密归档": {
+    "zh-TW": "上傳加密封存檔",
+    "en": "Upload encrypted artifact"
+  },
   "仅上传已发布的归档，不会生成新的整站快照": {
     "zh-TW": "僅上傳已發布的封存檔，不會產生新的全站快照",
     "en": "Only uploads an existing published artifact; no new full-site snapshot is created"
   },
-  "选择加密归档": { "zh-TW": "選擇加密封存檔", "en": "Select encrypted artifact" },
+  "选择加密归档": {
+    "zh-TW": "選擇加密封存檔",
+    "en": "Select encrypted artifact"
+  },
   "选择上传地点（最多 16 个）": {
     "zh-TW": "選擇上傳地點（最多 16 個）",
     "en": "Select upload destinations (up to 16)"
   },
-  "加入上传队列": { "zh-TW": "加入上傳佇列", "en": "Queue upload" },
-  "上传任务": { "zh-TW": "上傳任務", "en": "Upload task" },
-  "归档 SHA-256": { "zh-TW": "封存檔 SHA-256", "en": "Artifact SHA-256" },
-  "归档发布时间": { "zh-TW": "封存檔發布時間", "en": "Artifact publication time" },
+  "加入上传队列": {
+    "zh-TW": "加入上傳佇列",
+    "en": "Queue upload"
+  },
+  "上传任务": {
+    "zh-TW": "上傳任務",
+    "en": "Upload task"
+  },
+  "归档 SHA-256": {
+    "zh-TW": "封存檔 SHA-256",
+    "en": "Artifact SHA-256"
+  },
+  "归档发布时间": {
+    "zh-TW": "封存檔發布時間",
+    "en": "Artifact publication time"
+  },
   "上传完成表示远端已接受文件，尚未进行下载解密验证；请独立保存报告": {
     "zh-TW": "上傳完成表示遠端已接受檔案，尚未進行下載解密驗證；請獨立保存報告",
     "en": "Completion means the remote accepted the file, not that download and decryption were verified; keep the report independently"
   },
-  "保存上传报告": { "zh-TW": "儲存上傳報告", "en": "Save upload report" },
-  "正在取消...": { "zh-TW": "正在取消...", "en": "Cancelling..." },
-  "取消上传": { "zh-TW": "取消上傳", "en": "Cancel upload" },
+  "保存上传报告": {
+    "zh-TW": "儲存上傳報告",
+    "en": "Save upload report"
+  },
+  "正在取消...": {
+    "zh-TW": "正在取消...",
+    "en": "Cancelling..."
+  },
+  "取消上传": {
+    "zh-TW": "取消上傳",
+    "en": "Cancel upload"
+  },
   "服务端尚未配置可验证的加密归档目录": {
     "zh-TW": "伺服器尚未設定可驗證的加密封存檔目錄",
     "en": "A verifiable encrypted artifact directory is not configured or is unavailable"
@@ -526,49 +995,112 @@
     "zh-TW": "上傳佇列已滿，請稍後重試",
     "en": "Upload queue is full; try again later"
   },
-  "存储地点": { "zh-TW": "儲存地點", "en": "Destinations" },
+  "存储地点": {
+    "zh-TW": "儲存地點",
+    "en": "Destinations"
+  },
   "共 {0} 个地点": {
     "zh-TW": "共 {0} 個地點",
     "en": "{0} destinations",
     "enOne": "{0} destination",
     "pluralIndex": 0
   },
-  "选择备份地点": { "zh-TW": "選擇備份地點", "en": "Select backup destination" },
+  "选择备份地点": {
+    "zh-TW": "選擇備份地點",
+    "en": "Select backup destination"
+  },
   "备份地点 {0} 的操作": {
     "zh-TW": "備份地點 {0} 的操作",
     "en": "Actions for backup destination {0}"
   },
-  "启用地点": { "zh-TW": "啟用地點", "en": "Enable destination" },
-  "连接参数": { "zh-TW": "連線參數", "en": "Connection settings" },
-  "寻址方式": { "zh-TW": "定址方式", "en": "Addressing style" },
-  "虚拟主机式寻址": { "zh-TW": "虛擬主機式定址", "en": "Virtual-hosted addressing" },
+  "启用地点": {
+    "zh-TW": "啟用地點",
+    "en": "Enable destination"
+  },
+  "连接参数": {
+    "zh-TW": "連線參數",
+    "en": "Connection settings"
+  },
+  "寻址方式": {
+    "zh-TW": "定址方式",
+    "en": "Addressing style"
+  },
+  "虚拟主机式寻址": {
+    "zh-TW": "虛擬主機式定址",
+    "en": "Virtual-hosted addressing"
+  },
   "请选择或新增备份地点": {
     "zh-TW": "請選擇或新增備份地點",
     "en": "Select or add a backup destination"
   },
-  "新增地点": { "zh-TW": "新增地點", "en": "Add destination" },
-  "编辑备份地点": { "zh-TW": "編輯備份地點", "en": "Edit backup destination" },
-  "编辑备份地点 {0}": { "zh-TW": "編輯備份地點 {0}", "en": "Edit backup destination {0}" },
-  "删除备份地点 {0}": { "zh-TW": "刪除備份地點 {0}", "en": "Delete backup destination {0}" },
+  "新增地点": {
+    "zh-TW": "新增地點",
+    "en": "Add destination"
+  },
+  "编辑备份地点": {
+    "zh-TW": "編輯備份地點",
+    "en": "Edit backup destination"
+  },
+  "编辑备份地点 {0}": {
+    "zh-TW": "編輯備份地點 {0}",
+    "en": "Edit backup destination {0}"
+  },
+  "删除备份地点 {0}": {
+    "zh-TW": "刪除備份地點 {0}",
+    "en": "Delete backup destination {0}"
+  },
   "仅删除地点配置，不会删除远端备份": {
     "zh-TW": "僅刪除地點設定，不會刪除遠端備份",
     "en": "Only the destination configuration will be deleted, not remote backups"
   },
-  "存储类型": { "zh-TW": "儲存類型", "en": "Storage type" },
-  "S3 端点": { "zh-TW": "S3 端點", "en": "S3 endpoint" },
-  "区域": { "zh-TW": "區域", "en": "Region" },
-  "存储桶": { "zh-TW": "儲存桶", "en": "Bucket" },
-  "对象前缀": { "zh-TW": "物件前綴", "en": "Object prefix" },
-  "路径式寻址": { "zh-TW": "路徑式定址", "en": "Path-style addressing" },
-  "访问密钥 ID": { "zh-TW": "存取金鑰 ID", "en": "Access Key ID" },
-  "访问密钥 Secret": { "zh-TW": "存取金鑰 Secret", "en": "Secret Access Key" },
-  "会话令牌（可选）": { "zh-TW": "工作階段權杖（選填）", "en": "Session token (optional)" },
+  "存储类型": {
+    "zh-TW": "儲存類型",
+    "en": "Storage type"
+  },
+  "S3 端点": {
+    "zh-TW": "S3 端點",
+    "en": "S3 endpoint"
+  },
+  "区域": {
+    "zh-TW": "區域",
+    "en": "Region"
+  },
+  "存储桶": {
+    "zh-TW": "儲存桶",
+    "en": "Bucket"
+  },
+  "对象前缀": {
+    "zh-TW": "物件前綴",
+    "en": "Object prefix"
+  },
+  "路径式寻址": {
+    "zh-TW": "路徑式定址",
+    "en": "Path-style addressing"
+  },
+  "访问密钥 ID": {
+    "zh-TW": "存取金鑰 ID",
+    "en": "Access Key ID"
+  },
+  "访问密钥 Secret": {
+    "zh-TW": "存取金鑰 Secret",
+    "en": "Secret Access Key"
+  },
+  "会话令牌（可选）": {
+    "zh-TW": "工作階段權杖（選填）",
+    "en": "Session token (optional)"
+  },
   "清除已保存的会话令牌": {
     "zh-TW": "清除已儲存的工作階段權杖",
     "en": "Clear saved session token"
   },
-  "WebDAV 目录地址": { "zh-TW": "WebDAV 目錄網址", "en": "WebDAV collection URL" },
-  "凭据已加密保存": { "zh-TW": "憑證已加密儲存", "en": "Credentials stored encrypted" },
+  "WebDAV 目录地址": {
+    "zh-TW": "WebDAV 目錄網址",
+    "en": "WebDAV collection URL"
+  },
+  "凭据已加密保存": {
+    "zh-TW": "憑證已加密儲存",
+    "en": "Credentials stored encrypted"
+  },
   "凭据留空以保留；更换地址需重新填写，更新密钥对会清除旧会话令牌": {
     "zh-TW": "憑證留空以保留；變更網址需重新填寫，更新金鑰對會清除舊工作階段權杖",
     "en": "Leave credentials blank to keep them. A new URL requires credentials again; replacing the key pair clears the old session token"
@@ -577,10 +1109,14 @@
     "zh-TW": "目前僅管理備份地點，後台備份任務及排程尚未接入",
     "en": "Destination configuration only; background backup jobs and schedules are not connected yet"
   },
-  "暂无备份地点": { "zh-TW": "暫無備份地點", "en": "No backup destinations" },
+  "暂无备份地点": {
+    "zh-TW": "暫無備份地點",
+    "en": "No backup destinations"
+  },
   "只有超级管理员可以管理备份地点": {
-    "zh-TW": "只有超級管理員可以管理備份地點",
-    "en": "Only super administrators can manage backup destinations"
+    "zh-CN": "只有管理可以管理备份地点",
+    "zh-TW": "只有管理可以管理備份地點",
+    "en": "Only admins can manage backup destinations"
   },
   "请在服务器设置 LANQIN_BACKUP_SECRET_KEY：Base64 编码的 32 字节随机密钥": {
     "zh-TW": "請在伺服器設定 LANQIN_BACKUP_SECRET_KEY：Base64 編碼的 32 位元組隨機金鑰",
@@ -614,23 +1150,62 @@
     "zh-TW": "無法讀取或儲存備份設定，請稍後重試",
     "en": "Cannot load or save backup configuration; try again later"
   },
-  "网站标题": { "zh-TW": "網站標題", "en": "Website title" },
-  "网站图标": { "zh-TW": "網站圖示", "en": "Website icon" },
-  "选择 ICO 文件": { "zh-TW": "選擇 ICO 檔案", "en": "Choose ICO file" },
-  "正在上传...": { "zh-TW": "正在上傳...", "en": "Uploading..." },
-  "上传 ICO": { "zh-TW": "上傳 ICO", "en": "Upload ICO" },
-  "移除网站图标": { "zh-TW": "移除網站圖示", "en": "Remove website icon" },
-  "网站图标已更新": { "zh-TW": "網站圖示已更新", "en": "Website icon updated" },
-  "图标上传失败": { "zh-TW": "圖示上傳失敗", "en": "Icon upload failed" },
-  "网站图标已移除": { "zh-TW": "網站圖示已移除", "en": "Website icon removed" },
-  "移除图标失败": { "zh-TW": "移除圖示失敗", "en": "Icon removal failed" },
-  "不可停用": { "zh-TW": "不可停用", "en": "Protected" },
+  "网站标题": {
+    "zh-TW": "網站標題",
+    "en": "Website title"
+  },
+  "网站图标": {
+    "zh-TW": "網站圖示",
+    "en": "Website icon"
+  },
+  "选择 ICO 文件": {
+    "zh-TW": "選擇 ICO 檔案",
+    "en": "Choose ICO file"
+  },
+  "正在上传...": {
+    "zh-TW": "正在上傳...",
+    "en": "Uploading..."
+  },
+  "上传 ICO": {
+    "zh-TW": "上傳 ICO",
+    "en": "Upload ICO"
+  },
+  "移除网站图标": {
+    "zh-TW": "移除網站圖示",
+    "en": "Remove website icon"
+  },
+  "网站图标已更新": {
+    "zh-TW": "網站圖示已更新",
+    "en": "Website icon updated"
+  },
+  "图标上传失败": {
+    "zh-TW": "圖示上傳失敗",
+    "en": "Icon upload failed"
+  },
+  "网站图标已移除": {
+    "zh-TW": "網站圖示已移除",
+    "en": "Website icon removed"
+  },
+  "移除图标失败": {
+    "zh-TW": "移除圖示失敗",
+    "en": "Icon removal failed"
+  },
+  "不可停用": {
+    "zh-TW": "不可停用",
+    "en": "Protected"
+  },
   "默认管理员不可停用": {
     "zh-TW": "預設管理員不可停用",
     "en": "The default administrator cannot be disabled"
   },
-  "停用用户：{0}": { "zh-TW": "停用使用者：{0}", "en": "Disable user: {0}" },
-  "启用用户：{0}": { "zh-TW": "啟用使用者：{0}", "en": "Enable user: {0}" },
+  "停用用户：{0}": {
+    "zh-TW": "停用使用者：{0}",
+    "en": "Disable user: {0}"
+  },
+  "启用用户：{0}": {
+    "zh-TW": "啟用使用者：{0}",
+    "en": "Enable user: {0}"
+  },
   "确认停用用户 {0}？": {
     "zh-TW": "確認停用使用者 {0}？",
     "en": "Disable user {0}?"
@@ -639,10 +1214,22 @@
     "zh-TW": "確認啟用使用者 {0}？",
     "en": "Enable user {0}?"
   },
-  "用户总数": { "zh-TW": "使用者總數", "en": "Total users" },
-  "正常用户": { "zh-TW": "正常使用者", "en": "Active users" },
-  "已停用用户": { "zh-TW": "已停用使用者", "en": "Disabled users" },
-  "正在加载用户...": { "zh-TW": "正在載入使用者...", "en": "Loading users..." },
+  "用户总数": {
+    "zh-TW": "使用者總數",
+    "en": "Total users"
+  },
+  "正常用户": {
+    "zh-TW": "正常使用者",
+    "en": "Active users"
+  },
+  "已停用用户": {
+    "zh-TW": "已停用使用者",
+    "en": "Disabled users"
+  },
+  "正在加载用户...": {
+    "zh-TW": "正在載入使用者...",
+    "en": "Loading users..."
+  },
   "无法加载用户列表，请刷新重试": {
     "zh-TW": "無法載入使用者清單，請重新整理後再試",
     "en": "Unable to load users. Refresh to try again."
@@ -651,29 +1238,74 @@
     "zh-TW": "搜尋使用者、信箱、顯示名稱或 ID",
     "en": "Search users, emails, names or IDs"
   },
-  "全部双因素认证状态": { "zh-TW": "全部雙因素認證狀態", "en": "All 2FA statuses" },
+  "全部双因素认证状态": {
+    "zh-TW": "全部雙因素認證狀態",
+    "en": "All 2FA statuses"
+  },
   "显示 {0} / {1} 位用户": {
     "zh-TW": "顯示 {0} / {1} 位使用者",
     "en": "Showing {0} of {1} users"
   },
-  "查看用户详情：{0}": { "zh-TW": "檢視使用者詳情：{0}", "en": "View user details: {0}" },
-  "用户操作：{0}": { "zh-TW": "使用者操作：{0}", "en": "User actions: {0}" },
-  "创建时间：{0}": { "zh-TW": "建立時間：{0}", "en": "Created: {0}" },
-  "暂无用户": { "zh-TW": "尚無使用者", "en": "No users yet" },
-  "双因素认证未启用": { "zh-TW": "雙因素認證未啟用", "en": "2FA not enabled" },
-  "用户详情": { "zh-TW": "使用者詳情", "en": "User details" },
-  "用户 ID": { "zh-TW": "使用者 ID", "en": "User ID" },
-  "累计创建邮箱": { "zh-TW": "累計建立信箱", "en": "Mailboxes created to date" },
-  "额外邮箱额度": { "zh-TW": "額外信箱額度", "en": "Additional mailbox allowance" },
-  "绑定邮箱（{0}）": { "zh-TW": "綁定信箱（{0}）", "en": "Linked mailboxes ({0})" },
-  "配额与限制": { "zh-TW": "配額與限制", "en": "Quotas and limits" },
-  "已授予权限": { "zh-TW": "已授予權限", "en": "Granted permissions" },
-  "未授予权限": { "zh-TW": "未授予權限", "en": "No permissions granted" },
+  "查看用户详情：{0}": {
+    "zh-TW": "檢視使用者詳情：{0}",
+    "en": "View user details: {0}"
+  },
+  "用户操作：{0}": {
+    "zh-TW": "使用者操作：{0}",
+    "en": "User actions: {0}"
+  },
+  "创建时间：{0}": {
+    "zh-TW": "建立時間：{0}",
+    "en": "Created: {0}"
+  },
+  "暂无用户": {
+    "zh-TW": "尚無使用者",
+    "en": "No users yet"
+  },
+  "双因素认证未启用": {
+    "zh-TW": "雙因素認證未啟用",
+    "en": "2FA not enabled"
+  },
+  "用户详情": {
+    "zh-TW": "使用者詳情",
+    "en": "User details"
+  },
+  "用户 ID": {
+    "zh-TW": "使用者 ID",
+    "en": "User ID"
+  },
+  "累计创建邮箱": {
+    "zh-TW": "累計建立信箱",
+    "en": "Mailboxes created to date"
+  },
+  "额外邮箱额度": {
+    "zh-TW": "額外信箱額度",
+    "en": "Additional mailbox allowance"
+  },
+  "绑定邮箱（{0}）": {
+    "zh-TW": "綁定信箱（{0}）",
+    "en": "Linked mailboxes ({0})"
+  },
+  "配额与限制": {
+    "zh-TW": "配額與限制",
+    "en": "Quotas and limits"
+  },
+  "已授予权限": {
+    "zh-TW": "已授予權限",
+    "en": "Granted permissions"
+  },
+  "未授予权限": {
+    "zh-TW": "未授予權限",
+    "en": "No permissions granted"
+  },
   "账号已停用，权限暂不可用": {
     "zh-TW": "帳號已停用，權限暫不可用",
     "en": "This account is disabled. Its permissions cannot be used."
   },
-  "投递失败": { "zh-TW": "投遞失敗", "en": "Delivery failed" },
+  "投递失败": {
+    "zh-TW": "投遞失敗",
+    "en": "Delivery failed"
+  },
   "统一收件": {
     "zh-TW": "統一收件",
     "en": "Unified collection"
@@ -742,25 +1374,70 @@
     "zh-TW": "統一收件目標不能設定別名轉寄",
     "en": "A collection destination cannot have a forwarding alias"
   },
-  "已读": { "zh-TW": "已讀", "en": "Read" },
-  "平均邮件大小": { "zh-TW": "平均郵件大小", "en": "Average message size" },
-  "统计指标": { "zh-TW": "統計指標", "en": "Statistics metric" },
-  "邮件数量": { "zh-TW": "郵件數量", "en": "Message count" },
-  "存储用量": { "zh-TW": "儲存用量", "en": "Storage usage" },
-  "暂无邮件数据": { "zh-TW": "暫無郵件資料", "en": "No message data" },
-  "阅读状态": { "zh-TW": "閱讀狀態", "en": "Reading status" },
-  "已读比例": { "zh-TW": "已讀比例", "en": "Read percentage" },
-  "未设置容量上限": { "zh-TW": "未設定容量上限", "en": "No storage limit set" },
-  "剩余容量：{0}": { "zh-TW": "剩餘容量：{0}", "en": "Available storage: {0}" },
-  "存储容量已用尽": { "zh-TW": "儲存容量已用盡", "en": "Storage limit reached" },
-  "存储容量即将用尽": { "zh-TW": "儲存容量即將用盡", "en": "Storage almost full" },
-  "存储容量使用正常": { "zh-TW": "儲存容量使用正常", "en": "Storage usage is healthy" },
-  "{0} 个附件 · {1}": { "zh-TW": "{0} 個附件 · {1}", "en": "{0} attachments · {1}" },
+  "已读": {
+    "zh-TW": "已讀",
+    "en": "Read"
+  },
+  "平均邮件大小": {
+    "zh-TW": "平均郵件大小",
+    "en": "Average message size"
+  },
+  "统计指标": {
+    "zh-TW": "統計指標",
+    "en": "Statistics metric"
+  },
+  "邮件数量": {
+    "zh-TW": "郵件數量",
+    "en": "Message count"
+  },
+  "存储用量": {
+    "zh-TW": "儲存用量",
+    "en": "Storage usage"
+  },
+  "暂无邮件数据": {
+    "zh-TW": "暫無郵件資料",
+    "en": "No message data"
+  },
+  "阅读状态": {
+    "zh-TW": "閱讀狀態",
+    "en": "Reading status"
+  },
+  "已读比例": {
+    "zh-TW": "已讀比例",
+    "en": "Read percentage"
+  },
+  "未设置容量上限": {
+    "zh-TW": "未設定容量上限",
+    "en": "No storage limit set"
+  },
+  "剩余容量：{0}": {
+    "zh-TW": "剩餘容量：{0}",
+    "en": "Available storage: {0}"
+  },
+  "存储容量已用尽": {
+    "zh-TW": "儲存容量已用盡",
+    "en": "Storage limit reached"
+  },
+  "存储容量即将用尽": {
+    "zh-TW": "儲存容量即將用盡",
+    "en": "Storage almost full"
+  },
+  "存储容量使用正常": {
+    "zh-TW": "儲存容量使用正常",
+    "en": "Storage usage is healthy"
+  },
+  "{0} 个附件 · {1}": {
+    "zh-TW": "{0} 個附件 · {1}",
+    "en": "{0} attachments · {1}"
+  },
   "统计加载失败，请刷新重试": {
     "zh-TW": "統計載入失敗，請重新整理重試",
     "en": "Could not load statistics. Refresh to retry."
   },
-  "正在加载统计数据...": { "zh-TW": "正在載入統計資料...", "en": "Loading statistics..." },
+  "正在加载统计数据...": {
+    "zh-TW": "正在載入統計資料...",
+    "en": "Loading statistics..."
+  },
   "概览": {
     "zh-TW": "概覽",
     "en": "Overview"
@@ -950,8 +1627,9 @@
     "en": "In 2 hours"
   },
   "超级管理员": {
-    "zh-TW": "超級管理員",
-    "en": "Super administrator"
+    "zh-CN": "管理",
+    "zh-TW": "管理",
+    "en": "Admin"
   },
   "普通用户": {
     "zh-TW": "普通使用者",
@@ -976,6 +1654,10 @@
   "已停用": {
     "zh-TW": "已停用",
     "en": "Disabled"
+  },
+  "释放中": {
+    "zh-TW": "釋放中",
+    "en": "Pending release"
   },
   "未配置": {
     "zh-TW": "未配置",
@@ -1150,7 +1832,8 @@
     "en": "Create and enable a user in User Management first"
   },
   "给超级管理员或普通用户创建第一个邮箱": {
-    "zh-TW": "給超級管理員或普通使用者建立第一個信箱",
+    "zh-CN": "给管理或普通用户创建第一个邮箱",
+    "zh-TW": "給管理或普通使用者建立第一個信箱",
     "en": "Create the first mailbox for an administrator or a standard user"
   },
   "确认发信链路": {
@@ -1321,13 +2004,13 @@
     "zh-TW": "SMTP 每分鐘封數",
     "en": "SMTP messages per minute"
   },
-  "IMAP 每分钟命令数": {
-    "zh-TW": "IMAP 每分鐘命令數",
-    "en": "IMAP commands per minute"
+  "IMAP 每分钟认证次数": {
+    "zh-TW": "IMAP 每分鐘驗證次數",
+    "en": "IMAP authentication checks per minute"
   },
-  "POP3 每分钟命令数": {
-    "zh-TW": "POP3 每分鐘命令數",
-    "en": "POP3 commands per minute"
+  "POP3 每分钟认证次数": {
+    "zh-TW": "POP3 每分鐘驗證次數",
+    "en": "POP3 authentication checks per minute"
   },
   "邮箱数量上限": {
     "zh-TW": "信箱數量上限",
@@ -2169,6 +2852,10 @@
     "zh-TW": "未綁定",
     "en": "Not linked"
   },
+  "未绑": {
+    "zh-TW": "未綁",
+    "en": "Not linked"
+  },
   "暂无可分配权限组": {
     "zh-TW": "暫無可分配權限組",
     "en": "No permission groups available"
@@ -2218,8 +2905,9 @@
     "en": "Make standard user"
   },
   "设为超级管理员": {
-    "zh-TW": "設為超級管理員",
-    "en": "Make super administrator"
+    "zh-CN": "设为管理",
+    "zh-TW": "設為管理",
+    "en": "Make admin"
   },
   "用户已创建": {
     "zh-TW": "使用者已建立",
@@ -2625,6 +3313,10 @@
     "zh-TW": "選擇郵件",
     "en": "Select message"
   },
+  "取消选择": {
+    "en": "Cancel selection",
+    "zh-TW": "取消選取"
+  },
   "已定时": {
     "zh-TW": "已定時",
     "en": "Scheduled"
@@ -3025,9 +3717,9 @@
     "zh-TW": "生成中...",
     "en": "Generating..."
   },
-  "启用双因素认证": {
-    "zh-TW": "啟用雙因素認證",
-    "en": "Enable two-factor authentication"
+  "启动认证": {
+    "zh-TW": "啟動認證",
+    "en": "Enable authentication"
   },
   "密钥": {
     "zh-TW": "金鑰",
@@ -3103,6 +3795,10 @@
   },
   "已绑定": {
     "zh-TW": "已綁定",
+    "en": "Linked"
+  },
+  "已绑": {
+    "zh-TW": "已綁",
     "en": "Linked"
   },
   "正在跳转...": {
@@ -3835,7 +4531,7 @@
   },
   "我发起的": {
     "zh-TW": "我發起的",
-    "en": "Shared by me"
+    "en": "Sent by me"
   },
   "可下载附件": {
     "zh-TW": "可下載附件",
@@ -4872,8 +5568,8 @@
     "zh-TW": "站點金鑰"
   },
   "客户端 ID": {
-    "en": "Client ID",
-    "zh-TW": "客戶端 ID"
+    "zh-TW": "用戶端 ID",
+    "en": "Client ID"
   },
   "问题反馈": {
     "en": "Issues",
@@ -5108,8 +5804,9 @@
     "zh-TW": "邀請碼只能包含字母、數字、短橫線和下劃線"
   },
   "只有超级管理员可以修改 Linux.do 注册用户组": {
-    "en": "Only super administrators can change Linux.do registration groups",
-    "zh-TW": "只有超級管理員可以修改 Linux.do 註冊使用者組"
+    "zh-CN": "只有管理可以修改 Linux.do 注册用户组",
+    "en": "Only admins can change Linux.do registration groups",
+    "zh-TW": "只有管理可以修改 Linux.do 註冊使用者組"
   },
   "外部 IMAP 加密密钥未设置": {
     "en": "The external IMAP encryption key is not configured",
@@ -5134,10 +5831,6 @@
   "需要登录后才能操作": {
     "en": "Sign in to continue",
     "zh-TW": "需要登入後才能操作"
-  },
-  "密码至少需要 8 个字符": {
-    "en": "Passwords must contain at least 8 characters",
-    "zh-TW": "密碼至少需要 8 個字元"
   },
   "邮箱前缀无效": {
     "en": "Invalid mailbox prefix",
@@ -5371,10 +6064,6 @@
     "zh-TW": "設定 Google OAuth 用戶端",
     "en": "Configure Google OAuth client"
   },
-  "客户端 ID": {
-    "zh-TW": "用戶端 ID",
-    "en": "Client ID"
-  },
   "客户端密钥": {
     "zh-TW": "用戶端密鑰",
     "en": "Client Secret"
@@ -5427,11 +6116,26 @@
     "zh-TW": "備份密碼須為 8 至 128 個字元，且兩次輸入必須相同",
     "en": "The backup password must contain 8 to 128 characters and both entries must match"
   },
-  "备份加密": { "zh-TW": "備份加密", "en": "Backup encryption" },
-  "备份密码模式": { "zh-TW": "備份密碼模式", "en": "Backup password" },
-  "高级公钥模式": { "zh-TW": "進階公鑰模式", "en": "Advanced public key mode" },
-  "更改备份密码": { "zh-TW": "變更備份密碼", "en": "Change backup password" },
-  "设置备份密码": { "zh-TW": "設定備份密碼", "en": "Set backup password" },
+  "备份加密": {
+    "zh-TW": "備份加密",
+    "en": "Backup encryption"
+  },
+  "备份密码模式": {
+    "zh-TW": "備份密碼模式",
+    "en": "Backup password"
+  },
+  "高级公钥模式": {
+    "zh-TW": "進階公鑰模式",
+    "en": "Advanced public key mode"
+  },
+  "更改备份密码": {
+    "zh-TW": "變更備份密碼",
+    "en": "Change backup password"
+  },
+  "设置备份密码": {
+    "zh-TW": "設定備份密碼",
+    "en": "Set backup password"
+  },
   "在其他服务器恢复时使用备份时的密码，无需记忆公钥；请离线保存密码": {
     "zh-TW": "在其他伺服器還原時使用備份時的密碼，無需記憶公鑰；請離線儲存密碼",
     "en": "To restore on another server, use the password used for that backup. Keep an offline copy of your password"
@@ -5440,7 +6144,10 @@
     "zh-TW": "公鑰僅用於加密，還原需要對應私鑰；你也可以改用自訂的備份密碼",
     "en": "The public key encrypts backups; restoring requires its private key. You can switch to your own backup password"
   },
-  "设置备份加密": { "zh-TW": "設定備份加密", "en": "Configure backup encryption" },
+  "设置备份加密": {
+    "zh-TW": "設定備份加密",
+    "en": "Configure backup encryption"
+  },
   "管理员自设备份密码": {
     "zh-TW": "管理員自訂備份密碼",
     "en": "Administrator-defined backup password"
@@ -5449,9 +6156,18 @@
     "zh-TW": "進階：使用伺服器公鑰",
     "en": "Advanced: use the server public key"
   },
-  "当前备份密码": { "zh-TW": "目前備份密碼", "en": "Current backup password" },
-  "新的备份密码": { "zh-TW": "新的備份密碼", "en": "New backup password" },
-  "确认新的备份密码": { "zh-TW": "確認新的備份密碼", "en": "Confirm new backup password" },
+  "当前备份密码": {
+    "zh-TW": "目前備份密碼",
+    "en": "Current backup password"
+  },
+  "新的备份密码": {
+    "zh-TW": "新的備份密碼",
+    "en": "New backup password"
+  },
+  "确认新的备份密码": {
+    "zh-TW": "確認新的備份密碼",
+    "en": "Confirm new backup password"
+  },
   "为执行无人值守的计划，服务器会加密保存备份密码；云端只收到加密归档": {
     "zh-TW": "為執行無人值守的計畫，伺服器會加密儲存備份密碼；雲端僅收到加密封存檔",
     "en": "The server stores the backup password encrypted for scheduled backups. Cloud storage receives only encrypted archives"
@@ -5460,12 +6176,18 @@
     "zh-TW": "變更僅影響之後的新備份，不會重新加密歷史檔案；舊備份仍需原密碼或原私鑰。既有計畫需重新確認",
     "en": "Changes apply to new backups. Existing archives still require their original password or private key. Reconfirm existing schedules"
   },
-  "保存加密设置": { "zh-TW": "儲存加密設定", "en": "Save encryption settings" },
+  "保存加密设置": {
+    "zh-TW": "儲存加密設定",
+    "en": "Save encryption settings"
+  },
   "请填写备份密码或恢复私钥，以及当前管理员密码": {
     "zh-TW": "請填寫備份密碼或還原私鑰，以及目前管理員密碼",
     "en": "Enter the backup password or private key, and your current administrator password"
   },
-  "备份的加密方式": { "zh-TW": "備份的加密方式", "en": "Backup encryption method" },
+  "备份的加密方式": {
+    "zh-TW": "備份的加密方式",
+    "en": "Backup encryption method"
+  },
   "创建此备份时的备份密码": {
     "zh-TW": "建立此備份時的備份密碼",
     "en": "Password used to create this backup"
@@ -5478,19 +6200,58 @@
     "zh-TW": "我確認將備份密碼或還原私鑰提交給目前郵件伺服器，用於下載、解密和隔離驗證此次備份",
     "en": "I agree to submit the backup password or private key to this mail server to download, decrypt and validate this backup in isolation"
   },
-  "正在提交备份...": { "zh-TW": "正在提交備份...", "en": "Submitting backup..." },
-  "立即执行": { "zh-TW": "立即執行", "en": "Run now" },
-  "星期日": { "zh-TW": "星期日", "en": "Sunday" },
-  "星期一": { "zh-TW": "星期一", "en": "Monday" },
-  "星期二": { "zh-TW": "星期二", "en": "Tuesday" },
-  "星期三": { "zh-TW": "星期三", "en": "Wednesday" },
-  "星期四": { "zh-TW": "星期四", "en": "Thursday" },
-  "星期五": { "zh-TW": "星期五", "en": "Friday" },
-  "星期六": { "zh-TW": "星期六", "en": "Saturday" },
-  "每小时": { "zh-TW": "每小時", "en": "Hourly" },
-  "每 N 天": { "zh-TW": "每 N 天", "en": "Every N days" },
-  "每 N 小时": { "zh-TW": "每 N 小時", "en": "Every N hours" },
-  "每 N 分钟": { "zh-TW": "每 N 分鐘", "en": "Every N minutes" },
+  "正在提交备份...": {
+    "zh-TW": "正在提交備份...",
+    "en": "Submitting backup..."
+  },
+  "立即执行": {
+    "zh-TW": "立即執行",
+    "en": "Run now"
+  },
+  "星期日": {
+    "zh-TW": "星期日",
+    "en": "Sunday"
+  },
+  "星期一": {
+    "zh-TW": "星期一",
+    "en": "Monday"
+  },
+  "星期二": {
+    "zh-TW": "星期二",
+    "en": "Tuesday"
+  },
+  "星期三": {
+    "zh-TW": "星期三",
+    "en": "Wednesday"
+  },
+  "星期四": {
+    "zh-TW": "星期四",
+    "en": "Thursday"
+  },
+  "星期五": {
+    "zh-TW": "星期五",
+    "en": "Friday"
+  },
+  "星期六": {
+    "zh-TW": "星期六",
+    "en": "Saturday"
+  },
+  "每小时": {
+    "zh-TW": "每小時",
+    "en": "Hourly"
+  },
+  "每 N 天": {
+    "zh-TW": "每 N 天",
+    "en": "Every N days"
+  },
+  "每 N 小时": {
+    "zh-TW": "每 N 小時",
+    "en": "Every N hours"
+  },
+  "每 N 分钟": {
+    "zh-TW": "每 N 分鐘",
+    "en": "Every N minutes"
+  },
   "备份加密设置已变化，请重新确认计划": {
     "zh-TW": "備份加密設定已變更，請重新確認計畫",
     "en": "Backup encryption settings changed. Reconfirm the schedule"
@@ -5503,26 +6264,62 @@
     "zh-TW": "請檢查執行週期參數；分鐘間隔至少 5 分鐘",
     "en": "Check the schedule parameters. Minute intervals must be at least 5 minutes"
   },
-  "备份计划": { "zh-TW": "備份計畫", "en": "Backup schedule" },
-  "执行周期": { "zh-TW": "執行週期", "en": "Frequency" },
-  "分钟": { "zh-TW": "分鐘", "en": "minutes" },
-  "每月第 {0} 日": { "zh-TW": "每月第 {0} 日", "en": "Day {0} of each month" },
-  "设置备份计划": { "zh-TW": "設定備份計畫", "en": "Configure backup schedule" },
-  "启用计划": { "zh-TW": "啟用計畫", "en": "Enable schedule" },
-  "执行星期": { "zh-TW": "執行星期", "en": "Days of the week" },
-  "每月日期": { "zh-TW": "每月日期", "en": "Day of the month" },
+  "备份计划": {
+    "zh-TW": "備份計畫",
+    "en": "Backup schedule"
+  },
+  "执行周期": {
+    "zh-TW": "執行週期",
+    "en": "Frequency"
+  },
+  "分钟": {
+    "zh-TW": "分鐘",
+    "en": "minutes"
+  },
+  "每月第 {0} 日": {
+    "zh-TW": "每月第 {0} 日",
+    "en": "Day {0} of each month"
+  },
+  "设置备份计划": {
+    "zh-TW": "設定備份計畫",
+    "en": "Configure backup schedule"
+  },
+  "启用计划": {
+    "zh-TW": "啟用計畫",
+    "en": "Enable schedule"
+  },
+  "执行星期": {
+    "zh-TW": "執行星期",
+    "en": "Days of the week"
+  },
+  "每月日期": {
+    "zh-TW": "每月日期",
+    "en": "Day of the month"
+  },
   "该月没有所选日期时，在当月最后一天执行": {
     "zh-TW": "該月沒有所選日期時，在當月最後一天執行",
     "en": "If the selected day does not exist, run on the last day of that month"
   },
-  "每小时的第几分钟": { "zh-TW": "每小時的第幾分鐘", "en": "Minute of each hour" },
-  "执行间隔": { "zh-TW": "執行間隔", "en": "Run interval" },
+  "每小时的第几分钟": {
+    "zh-TW": "每小時的第幾分鐘",
+    "en": "Minute of each hour"
+  },
+  "执行间隔": {
+    "zh-TW": "執行間隔",
+    "en": "Run interval"
+  },
   "间隔从保存时开始计算，按固定时长执行；分钟间隔至少 5 分钟，不提供秒级邮件备份": {
     "zh-TW": "間隔從儲存時開始計算，按固定時長執行；分鐘間隔至少 5 分鐘，不提供秒級郵件備份",
     "en": "Fixed intervals start when saved. The minimum interval is 5 minutes; per-second mail backups are unavailable"
   },
-  "执行时间": { "zh-TW": "執行時間", "en": "Run time" },
-  "备份加密方式": { "zh-TW": "備份加密方式", "en": "Backup encryption" },
+  "执行时间": {
+    "zh-TW": "執行時間",
+    "en": "Run time"
+  },
+  "备份加密方式": {
+    "zh-TW": "備份加密方式",
+    "en": "Backup encryption"
+  },
   "管理员设置的备份密码": {
     "zh-TW": "管理員設定的備份密碼",
     "en": "Administrator-defined backup password"
@@ -5564,8 +6361,9 @@
     "en": "Backup password not configured"
   },
   "必须先由超级管理员设置备份密码，才能新建备份或启用计划；服务器不会自动生成备份密码": {
-    "zh-TW": "必須先由超級管理員設定備份密碼，才能建立備份或啟用計畫；伺服器不會自動產生備份密碼",
-    "en": "A super administrator must set a backup password before creating backups or enabling schedules. The server does not generate one automatically"
+    "zh-CN": "必须先由管理设置备份密码，才能新建备份或启用计划；服务器不会自动生成备份密码",
+    "zh-TW": "必須先由管理設定備份密碼，才能建立備份或啟用計畫；伺服器不會自動產生備份密碼",
+    "en": "An admin must set a backup password before creating backups or enabling schedules. The server does not generate one automatically"
   },
   "请先设置备份密码，并确认服务器的私有工作区和归档目录可用": {
     "zh-TW": "請先設定備份密碼，並確認伺服器的私有工作區和封存目錄可用",
@@ -5726,5 +6524,673 @@
   "上次确认的阶段耗时": {
     "zh-TW": "上次確認的階段耗時",
     "en": "Time in stage at last confirmation"
+  },
+  "排序保存失败，请重试": {
+    "en": "Could not save order. Please try again",
+    "zh-TW": "排序儲存失敗，請重試"
+  },
+  "排序加载失败，点击重试": {
+    "en": "Could not load order. Click to retry",
+    "zh-TW": "排序載入失敗，點擊重試"
+  },
+  "共 0 封邮件": {
+    "en": "No messages",
+    "zh-TW": "共 0 封郵件"
+  },
+  "共 {0} 封 · 本页第 {1}–{2} 封": {
+    "en": "{0} messages · Showing {1}–{2}",
+    "zh-TW": "共 {0} 封 · 本頁第 {1}–{2} 封"
+  },
+  "我的邮箱": {
+    "en": "My mailboxes",
+    "zh-TW": "我的信箱"
+  },
+  "联系人": {
+    "en": "Contacts",
+    "zh-TW": "聯絡人"
+  },
+  "邮箱转让": {
+    "en": "Mailbox transfers",
+    "zh-TW": "信箱轉讓"
+  },
+  "已拥有邮箱": {
+    "en": "Owned mailboxes",
+    "zh-TW": "已擁有信箱"
+  },
+  "不限数量": {
+    "en": "No limit",
+    "zh-TW": "不限數量"
+  },
+  "邮箱数量额度": {
+    "en": "Mailbox allowance",
+    "zh-TW": "信箱數量額度"
+  },
+  "主显": {
+    "en": "Primary display",
+    "zh-TW": "主顯"
+  },
+  "设为主显": {
+    "en": "Set as primary",
+    "zh-TW": "設為主顯"
+  },
+  "转让": {
+    "en": "Transfer",
+    "zh-TW": "轉讓"
+  },
+  "转让记录": {
+    "en": "Transfer history",
+    "zh-TW": "轉讓紀錄"
+  },
+  "暂无转让记录": {
+    "en": "No transfers yet",
+    "zh-TW": "暫無轉讓紀錄"
+  },
+  "发起邮箱转让": {
+    "en": "Transfer a mailbox",
+    "zh-TW": "發起信箱轉讓"
+  },
+  "选择要转让的邮箱": {
+    "en": "Mailbox to transfer",
+    "zh-TW": "選擇要轉讓的信箱"
+  },
+  "选择接收方": {
+    "en": "Recipient",
+    "zh-TW": "選擇接收方"
+  },
+  "未找到匹配的站内用户": {
+    "en": "No matching users",
+    "zh-TW": "未找到符合的站內使用者"
+  },
+  "确认将此邮箱及其邮件转让给所选用户": {
+    "en": "I agree to transfer this mailbox and its messages to the selected user",
+    "zh-TW": "確認將此信箱及其郵件轉讓給所選使用者"
+  },
+  "发起转让请求": {
+    "en": "Request transfer",
+    "zh-TW": "發起轉讓請求"
+  },
+  "转让需由接收方确认，确认前可在下方取消请求。": {
+    "en": "The recipient must accept the transfer. You can cancel the request below before acceptance.",
+    "zh-TW": "轉讓需由接收方確認，確認前可在下方取消請求。"
+  },
+  "清除接收方": {
+    "en": "Clear recipient",
+    "zh-TW": "清除接收方"
+  },
+  "创建新邮箱": {
+    "en": "Create mailbox",
+    "zh-TW": "建立新信箱"
+  },
+  "输入邮箱地址前缀": {
+    "en": "Enter mailbox prefix",
+    "zh-TW": "輸入信箱地址前綴"
+  },
+  "已拥有 {0} 个": {
+    "en": "{0} owned",
+    "zh-TW": "已擁有 {0} 個"
+  },
+  "上限 {0} 个": {
+    "en": "Limit: {0}",
+    "zh-TW": "上限 {0} 個"
+  },
+  "按域名筛选": {
+    "en": "Filter by domain",
+    "zh-TW": "按網域篩選"
+  },
+  "搜索邮箱地址或显示名称": {
+    "en": "Search address or display name",
+    "zh-TW": "搜尋信箱地址或顯示名稱"
+  },
+  "复制邮箱地址 {0}": {
+    "en": "Copy mailbox address {0}",
+    "zh-TW": "複製信箱地址 {0}"
+  },
+  "创建于 {0}": {
+    "en": "Created {0}",
+    "zh-TW": "建立於 {0}"
+  },
+  "没有匹配的邮箱": {
+    "en": "No matching mailboxes",
+    "zh-TW": "沒有符合的信箱"
+  },
+  "清除筛选": {
+    "en": "Clear filters",
+    "zh-TW": "清除篩選"
+  },
+  "搜索联系人姓名或邮箱": {
+    "en": "Search contacts by name or email",
+    "zh-TW": "搜尋聯絡人姓名或信箱"
+  },
+  "联系人总数": {
+    "en": "Total contacts",
+    "zh-TW": "聯絡人總數"
+  },
+  "有备注": {
+    "en": "With notes",
+    "zh-TW": "有備註"
+  },
+  "搜索结果": {
+    "en": "Search results",
+    "zh-TW": "搜尋結果"
+  },
+  "没有匹配的联系人": {
+    "en": "No matching contacts",
+    "zh-TW": "沒有符合的聯絡人"
+  },
+  "转让类型": {
+    "en": "Transfer type",
+    "zh-TW": "轉讓類型"
+  },
+  "保留邮件（邮件随邮箱一起转让）": {
+    "en": "Keep messages (transfer them with the mailbox)",
+    "zh-TW": "保留郵件（郵件隨信箱一起轉讓）"
+  },
+  "不保留邮件（转让前删除所有邮件）": {
+    "en": "Discard messages (delete all messages before transfer)",
+    "zh-TW": "不保留郵件（轉讓前刪除所有郵件）"
+  },
+  "冷静期": {
+    "en": "Cooling-off period",
+    "zh-TW": "冷靜期"
+  },
+  "在此期间可以撤回转让": {
+    "en": "You can cancel the transfer during this period",
+    "zh-TW": "在此期間可以撤回轉讓"
+  },
+  "冷静期单位": {
+    "en": "Cooling-off unit",
+    "zh-TW": "冷靜期單位"
+  },
+  "常用冷静期": {
+    "en": "Preset cooling-off period",
+    "zh-TW": "常用冷靜期"
+  },
+  "常用": {
+    "en": "Preset",
+    "zh-TW": "常用"
+  },
+  "自定义（1–{0}）": {
+    "en": "Custom (1–{0})",
+    "zh-TW": "自訂（1–{0}）"
+  },
+  "实际冷静期：": {
+    "en": "Cooling-off period: ",
+    "zh-TW": "實際冷靜期："
+  },
+  "请输入 1–{0} 之间的整数": {
+    "en": "Enter a whole number from 1 to {0}",
+    "zh-TW": "請輸入 1–{0} 之間的整數"
+  },
+  "备注（可选）": {
+    "en": "Note (optional)",
+    "zh-TW": "備註（選填）"
+  },
+  "转让原因...": {
+    "en": "Reason for transfer...",
+    "zh-TW": "轉讓原因..."
+  },
+  "请选择要转让的邮箱，并从搜索结果中选择接收方。": {
+    "en": "Choose a mailbox and select a recipient from the search results.",
+    "zh-TW": "請選擇要轉讓的信箱，並從搜尋結果中選擇接收方。"
+  },
+  "{0} {1}": {
+    "en": "{0} {1}",
+    "zh-TW": "{0} {1}"
+  },
+  "冷静期结束后由接收方确认，确认前可撤销": {
+    "en": "The recipient confirms after cooling off. You can cancel until confirmation.",
+    "zh-TW": "冷靜期結束後由接收方確認，確認前可撤銷"
+  },
+  "不保留邮件（接收方确认时删除所有邮件）": {
+    "en": "Discard emails (delete all emails when the recipient confirms)",
+    "zh-TW": "不保留郵件（接收方確認時刪除所有郵件）"
+  },
+  "冷静期结束：{0}": {
+    "en": "Cooling-off ends: {0}",
+    "zh-TW": "冷靜期結束：{0}"
+  },
+  "冷静期内": {
+    "en": "Cooling off",
+    "zh-TW": "冷靜期內"
+  },
+  "保留邮件": {
+    "en": "Keep emails",
+    "zh-TW": "保留郵件"
+  },
+  "不保留邮件": {
+    "en": "Discard emails",
+    "zh-TW": "不保留郵件"
+  },
+  "冷静期尚未结束": {
+    "en": "The cooling-off period has not ended.",
+    "zh-TW": "冷靜期尚未結束"
+  },
+  "接收方邮箱数量已达上限": {
+    "en": "The recipient has reached their mailbox limit.",
+    "zh-TW": "接收方郵箱數量已達上限"
+  },
+  "请先处理此邮箱的发送队列": {
+    "en": "Please finish or cancel this mailbox’s queued sends first.",
+    "zh-TW": "請先處理此郵箱的發送佇列"
+  },
+  "邮件清理未完成，请重试转让": {
+    "en": "Email cleanup was not completed. Please retry the transfer.",
+    "zh-TW": "郵件清理未完成，請重試轉讓"
+  },
+  "转让选项无效": {
+    "en": "Invalid transfer options.",
+    "zh-TW": "轉讓選項無效"
+  },
+  "邮箱参数不匹配": {
+    "en": "Mailbox parameters do not match.",
+    "zh-TW": "郵箱參數不匹配"
+  },
+  "拦截邮件": {
+    "en": "Blocked mail",
+    "zh-TW": "攔截郵件"
+  },
+  "个人中心排序": {
+    "en": "Personal menu order",
+    "zh-TW": "個人中心排序"
+  },
+  "开发者服务端": {
+    "en": "Developer Services",
+    "zh-TW": "開發者服務端"
+  },
+  "权限管理": {
+    "en": "Permission Management",
+    "zh-TW": "權限管理"
+  },
+  "管理用户": {
+    "en": "Administrative users",
+    "zh-TW": "管理用戶"
+  },
+  "页面加载失败": {
+    "en": "Page failed to load",
+    "zh-TW": "頁面載入失敗"
+  },
+  "邮件列表加载失败": {
+    "en": "Couldn’t load the message list",
+    "zh-TW": "郵件列表載入失敗"
+  },
+  "标签加载失败": {
+    "en": "Couldn’t load labels",
+    "zh-TW": "標籤載入失敗"
+  },
+  "邮箱列表加载失败": {
+    "en": "Couldn’t load the mailbox list",
+    "zh-TW": "郵箱列表載入失敗"
+  },
+  "待发送列表加载失败": {
+    "en": "Couldn’t load scheduled messages",
+    "zh-TW": "待傳送列表載入失敗"
+  },
+  "发送队列加载失败": {
+    "en": "Couldn’t load the send queue",
+    "zh-TW": "傳送佇列載入失敗"
+  },
+  "全选邮箱": {
+    "zh-TW": "全選信箱",
+    "en": "Select all mailboxes"
+  },
+  "选择邮箱 {0}": {
+    "zh-TW": "選擇信箱 {0}",
+    "en": "Select mailbox {0}"
+  },
+  "注册时间：{0}": {
+    "zh-TW": "註冊時間：{0}",
+    "en": "Registered: {0}"
+  },
+  "已选择 {0} 个": {
+    "zh-TW": "已選擇 {0} 個",
+    "en": "{0} selected"
+  },
+  "待发送邮件": {
+    "en": "Pending mail",
+    "zh-TW": "待傳送郵件"
+  },
+  "邮件将在 {0} 秒后发送": {
+    "en": "Sending in {0} seconds",
+    "zh-TW": "郵件將在 {0} 秒後傳送"
+  },
+  "正在提交发送…": {
+    "en": "Submitting message…",
+    "zh-TW": "正在提交傳送…"
+  },
+  "立即发送": {
+    "en": "Send now",
+    "zh-TW": "立即傳送"
+  },
+  "撤回": {
+    "en": "Undo",
+    "zh-TW": "撤回"
+  },
+  "已撤回并保存到草稿箱": {
+    "en": "Canceled and saved to Drafts",
+    "zh-TW": "已撤回並儲存至草稿匣"
+  },
+  "已撤回，原邮件保留在已发送中": {
+    "en": "Canceled; the original remains in Sent",
+    "zh-TW": "已撤回，原郵件保留在寄件備份中"
+  },
+  "操作未完成": {
+    "en": "Action could not be completed",
+    "zh-TW": "操作未完成"
+  },
+  "分组与排序": {
+    "en": "Groups and order",
+    "zh-TW": "分組與排序"
+  },
+  "按分组筛选": {
+    "en": "Filter by group",
+    "zh-TW": "按分組篩選"
+  },
+  "全部分组": {
+    "en": "All groups",
+    "zh-TW": "全部分組"
+  },
+  "未分组": {
+    "en": "Ungrouped",
+    "zh-TW": "未分組"
+  },
+  "搜索邮箱地址或备注": {
+    "en": "Search mailbox address or note",
+    "zh-TW": "搜尋信箱地址或備註"
+  },
+  "已暂停收信": {
+    "en": "Receiving paused",
+    "zh-TW": "已暫停收信"
+  },
+  "取消置顶": {
+    "en": "Unpin",
+    "zh-TW": "取消置頂"
+  },
+  "置顶邮箱": {
+    "en": "Pin mailbox",
+    "zh-TW": "置頂信箱"
+  },
+  "更多邮箱操作 {0}": {
+    "en": "More mailbox actions for {0}",
+    "zh-TW": "更多信箱操作 {0}"
+  },
+  "设置备注": {
+    "en": "Set note",
+    "zh-TW": "設定備註"
+  },
+  "暂停收信": {
+    "en": "Pause receiving",
+    "zh-TW": "暫停收信"
+  },
+  "恢复收信": {
+    "en": "Resume receiving",
+    "zh-TW": "恢復收信"
+  },
+  "登录邮箱不能释放": {
+    "en": "The sign-in mailbox cannot be released",
+    "zh-TW": "登入信箱不能釋放"
+  },
+  "释放邮箱": {
+    "en": "Release mailbox",
+    "zh-TW": "釋放信箱"
+  },
+  "确认释放": {
+    "en": "Confirm release",
+    "zh-TW": "確認釋放"
+  },
+  "待释放邮箱": {
+    "en": "Mailboxes pending release",
+    "zh-TW": "待釋放信箱"
+  },
+  "恢复邮箱": {
+    "en": "Restore mailbox",
+    "zh-TW": "恢復信箱"
+  },
+  "将于 {0} 永久释放": {
+    "en": "Will be permanently released on {0}",
+    "zh-TW": "將於 {0} 永久釋放"
+  },
+  "邮箱处于保留期": {
+    "en": "The mailbox is in its retention period",
+    "zh-TW": "信箱處於保留期"
+  },
+  "邮箱已进入保留期": {
+    "en": "The mailbox is now in its retention period",
+    "zh-TW": "信箱已進入保留期"
+  },
+  "邮箱已恢复": {
+    "en": "Mailbox restored",
+    "zh-TW": "信箱已恢復"
+  },
+  "确定释放邮箱{0}？": {
+    "en": "Release {0}?",
+    "zh-TW": "確定釋放信箱{0}？"
+  },
+  "邮箱将进入 {0} 小时保留期，期间停止收发，且保留邮箱地址": {
+    "en": "The mailbox will enter a {0}-hour retention period. Sending and receiving will stop, and the address will remain reserved.",
+    "zh-TW": "信箱將進入 {0} 小時保留期，期間停止收發，且保留信箱地址"
+  },
+  "保留期结束后邮件将永久清理，且释放邮箱地址": {
+    "en": "After the retention period, messages will be permanently deleted and the address will be released.",
+    "zh-TW": "保留期結束後郵件將永久清理，且釋放信箱地址"
+  },
+  "填写相同分组名即可归为一组；置顶邮箱始终优先显示。": {
+    "en": "Use the same group name to group mailboxes. Pinned mailboxes always appear first.",
+    "zh-TW": "填寫相同分組名稱即可歸為一組；置頂信箱始終優先顯示。"
+  },
+  "邮箱分组 {0}": {
+    "en": "Mailbox group for {0}",
+    "zh-TW": "信箱分組 {0}"
+  },
+  "昵称": {
+    "zh-TW": "暱稱",
+    "en": "Nickname"
+  },
+  "邮箱备注": {
+    "zh-TW": "信箱備註",
+    "en": "Mailbox label"
+  },
+  "发件人名称": {
+    "zh-TW": "寄件者名稱",
+    "en": "Sender name"
+  },
+  "设为默认邮箱": {
+    "zh-TW": "設為預設信箱",
+    "en": "Set as default mailbox"
+  },
+  "创建首个邮箱": {
+    "zh-TW": "建立第一個信箱",
+    "en": "Create first mailbox"
+  },
+  "搜索用户名、昵称、邮箱或 ID": {
+    "zh-TW": "搜尋使用者名稱、暱稱、信箱或 ID",
+    "en": "Search username, nickname, mailbox or ID"
+  },
+  "搜索用户名、昵称或邮箱": {
+    "zh-TW": "搜尋使用者名稱、暱稱或信箱",
+    "en": "Search username, nickname or mailbox"
+  },
+  "用户名已被使用": {
+    "zh-TW": "使用者名稱已被使用",
+    "en": "Username is already in use"
+  },
+  "用户名或密码错误": {
+    "zh-TW": "使用者名稱或密碼錯誤",
+    "en": "Incorrect username or password"
+  },
+  "请先处理此邮箱的收件汇总、待发送邮件或待投递邮件，再释放邮箱": {
+    "zh-TW": "請先處理此信箱的收件彙總、待傳送郵件或待投遞郵件，再釋放信箱",
+    "en": "Resolve collection routing, queued sends or pending deliveries before releasing this mailbox"
+  },
+  "请输入昵称": {
+    "zh-TW": "請輸入暱稱",
+    "en": "Enter a nickname"
+  },
+  "昵称不能超过 80 个字符": {
+    "zh-TW": "暱稱不能超過 80 個字元",
+    "en": "Nickname must be at most 80 characters"
+  },
+  "密码至少需要 9 个字符": {
+    "zh-TW": "密碼至少需要 9 個字元",
+    "en": "Passwords must contain at least 9 characters"
+  },
+  "用户名需为5至32位字母、数字或常用符号": {
+    "zh-TW": "使用者名稱須為5至32位英文字母、數字或常用符號",
+    "en": "Username must contain 5–32 letters, numbers or supported symbols"
+  },
+  "开启桌面通知": {
+    "zh-TW": "開啟桌面通知",
+    "en": "Enable desktop notifications"
+  },
+  "关闭桌面通知": {
+    "zh-TW": "關閉桌面通知",
+    "en": "Disable desktop notifications"
+  },
+  "请在浏览器设置中允许通知": {
+    "zh-TW": "請在瀏覽器設定中允許通知",
+    "en": "Allow notifications in browser settings"
+  },
+  "无法开启桌面通知": {
+    "zh-TW": "無法開啟桌面通知",
+    "en": "Unable to enable desktop notifications"
+  },
+  "发件权限已变化，请检查账号、域名或发件地址": {
+    "zh-TW": "寄件權限已變更，請檢查帳號、網域或寄件地址",
+    "en": "Sending permission changed. Check the account, domain or sender address."
+  },
+  "发送中断，请先确认对方是否已收到再重试": {
+    "zh-TW": "傳送中斷，請先確認對方是否已收到再重試",
+    "en": "Sending was interrupted. Check whether the recipient received it before retrying."
+  },
+  "归属账号": {
+    "en": "Owner username",
+    "zh-TW": "歸屬帳號"
+  },
+  "搜索用户名": {
+    "en": "Search username",
+    "zh-TW": "搜尋使用者名稱"
+  },
+  "对方接受后计时，期满自动交接，期间可撤回": {
+    "en": "Starts after acceptance. Transfers automatically when the period ends; you can withdraw before then.",
+    "zh-TW": "對方接受後計時，期滿自動交接，期間可撤回"
+  },
+  "不保留邮件（冷静期结束交接时删除所有邮件）": {
+    "en": "Discard mail (delete all messages when the cooldown ends and ownership transfers)",
+    "zh-TW": "不保留郵件（冷靜期結束交接時刪除所有郵件）"
+  },
+  "已接受，冷静期结束后自动交接": {
+    "en": "Accepted. Ownership transfers automatically after the cooldown.",
+    "zh-TW": "已接受，冷靜期結束後自動交接"
+  },
+  "等待自动交接": {
+    "en": "Awaiting automatic transfer",
+    "zh-TW": "等待自動交接"
+  },
+  "交接失败，邮箱仍归原持有人": {
+    "en": "Transfer failed; the mailbox remains with its original owner",
+    "zh-TW": "交接失敗，郵箱仍歸原持有人"
+  },
+  "转让已确认或撤回期限已过": {
+    "en": "Transfer already confirmed or the withdrawal deadline has passed",
+    "zh-TW": "轉讓已確認或撤回期限已過"
+  },
+  "接收方已接受转让": {
+    "en": "Recipient accepted the transfer",
+    "zh-TW": "接收方已接受轉讓"
+  },
+  "记录加载失败": {
+    "en": "Unable to load records",
+    "zh-TW": "記錄載入失敗"
+  },
+  "转让方向": {
+    "en": "Transfer direction",
+    "zh-TW": "轉讓方向"
+  },
+  "转让给我": {
+    "en": "Received transfers",
+    "zh-TW": "轉讓給我"
+  },
+  "待接受": {
+    "en": "Awaiting acceptance",
+    "zh-TW": "待接受"
+  },
+  "已撤回": {
+    "en": "Withdrawn",
+    "zh-TW": "已撤回"
+  },
+  "交接失败": {
+    "en": "Handoff failed",
+    "zh-TW": "交接失敗"
+  },
+  "转让给": {
+    "en": "Transferred to",
+    "zh-TW": "轉讓給"
+  },
+  "冷静期 {0} 分钟": {
+    "en": "Cooling-off period: {0} min",
+    "zh-TW": "冷靜期 {0} 分鐘"
+  },
+  "交接时间 {0}": {
+    "en": "Handoff at {0}",
+    "zh-TW": "交接時間 {0}"
+  },
+  "剩余 {0}": {
+    "en": "{0} remaining",
+    "zh-TW": "剩餘 {0}"
+  },
+  "发起时间 {0}": {
+    "en": "Requested at {0}",
+    "zh-TW": "發起時間 {0}"
+  },
+  "共享方向": {
+    "en": "Sharing direction",
+    "zh-TW": "共用方向"
+  },
+  "共享给": {
+    "en": "Shared with",
+    "zh-TW": "共用給"
+  },
+  "已退出": {
+    "en": "Left",
+    "zh-TW": "已退出"
+  },
+  "创建时间 {0}": {
+    "en": "Created at {0}",
+    "zh-TW": "建立時間 {0}"
+  },
+  "容量已用": {
+    "en": "Storage used",
+    "zh-TW": "容量已用"
+  },
+  "邮件统计": {
+    "en": "Email count",
+    "zh-TW": "郵件統計"
+  },
+  "附件已用": {
+    "en": "Attachment storage used",
+    "zh-TW": "附件已用"
+  },
+  "详情": {
+    "en": "Details",
+    "zh-TW": "詳情"
+  },
+  "收起详情": {
+    "en": "Hide details",
+    "zh-TW": "收起詳情"
+  },
+  "请先移除或迁移此邮箱关联的外部账号": {
+    "zh-TW": "請先移除或遷移此信箱關聯的外部帳號",
+    "en": "Remove or move the external accounts linked to this mailbox first"
+  },
+  "该邮箱已注册，请更换创建": {
+    "en": "This email address is registered. Please choose another.",
+    "zh-TW": "該信箱已註冊，請更換建立"
+  },
+  "转让通知": {
+    "en": "Transfer notifications",
+    "zh-TW": "轉讓通知"
+  },
+  "按注册时间从早到晚排序，置顶优先；相同分组名归为一组。": {
+    "en": "Oldest mailboxes first, with pinned mailboxes at the top. Matching names form a group.",
+    "zh-TW": "按註冊時間由早到晚排序，置頂優先；相同分組名歸為一組。"
   }
 }

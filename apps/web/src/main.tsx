@@ -3,21 +3,24 @@ import ReactDOM from "react-dom/client"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { Navigate, RouterProvider, createBrowserRouter } from "react-router-dom"
 import { Toaster } from "@/components/ui/toaster"
-import { LanguageDomSync } from "@/lib/language"
+import { LanguageDomSync, ensureLanguageData, getInitialLanguage } from "@/lib/language"
 import { SiteTitleSync } from "@/components/site-title-sync"
-import { ProtectedLayout } from "@/components/protected-layout"
-import { AdminOnly } from "@/components/admin-only"
+import { PrivateShell } from "@/components/private-shell"
+const AdminOnly = React.lazy(() =>
+  import("@/components/admin-only").then((m) => ({ default: m.AdminOnly }))
+)
+import { RouteError } from "@/components/route-error"
+import { AuthLoading } from "@/components/auth-states"
 import "./index.css"
 
-const LoginPage = React.lazy(() =>
+const loadLoginPage = () =>
   import("@/pages/login").then((module) => ({ default: module.LoginPage }))
-)
-const RegisterPage = React.lazy(() =>
+const LoginPage = React.lazy(loadLoginPage)
+const loadRegisterPage = () =>
   import("@/pages/register").then((module) => ({ default: module.RegisterPage }))
-)
-const MailPage = React.lazy(() =>
-  import("@/pages/mail").then((module) => ({ default: module.MailPage }))
-)
+const RegisterPage = React.lazy(loadRegisterPage)
+const loadMailPage = () => import("@/pages/mail").then((module) => ({ default: module.MailPage }))
+const MailPage = React.lazy(loadMailPage)
 const AdminPage = React.lazy(() =>
   import("@/pages/admin").then((module) => ({ default: module.AdminPage }))
 )
@@ -29,22 +32,19 @@ const NotFoundPage = React.lazy(() =>
 )
 
 function lazyPage(element: React.ReactNode) {
-  return (
-    <React.Suspense fallback={<div className="min-h-screen bg-background" />}>
-      {element}
-    </React.Suspense>
-  )
+  return <React.Suspense fallback={<AuthLoading />}>{element}</React.Suspense>
 }
 
 const queryClient = new QueryClient({
   defaultOptions: { queries: { refetchOnWindowFocus: false, staleTime: 10_000 } },
 })
 const router = createBrowserRouter([
-  { path: "/login", element: lazyPage(<LoginPage />) },
-  { path: "/register", element: lazyPage(<RegisterPage />) },
+  { path: "/login", element: lazyPage(<LoginPage />), errorElement: <RouteError /> },
+  { path: "/register", element: lazyPage(<RegisterPage />), errorElement: <RouteError /> },
   {
     path: "/",
-    element: <ProtectedLayout />,
+    element: <PrivateShell />,
+    errorElement: <RouteError />,
     children: [
       { index: true, element: lazyPage(<MailPage />) },
       { path: "mail", element: <Navigate to="/" replace /> },
@@ -53,16 +53,26 @@ const router = createBrowserRouter([
       { path: "admin", element: <AdminOnly>{lazyPage(<AdminPage />)}</AdminOnly> },
     ],
   },
-  { path: "*", element: lazyPage(<NotFoundPage />) },
+  { path: "*", element: lazyPage(<NotFoundPage />), errorElement: <RouteError /> },
 ])
 
-ReactDOM.createRoot(document.getElementById("root")!).render(
-  <React.StrictMode>
-    <QueryClientProvider client={queryClient}>
-      <RouterProvider router={router} />
-      <SiteTitleSync />
-      <Toaster />
-      <LanguageDomSync />
-    </QueryClientProvider>
-  </React.StrictMode>
-)
+async function start() {
+  const pathname = window.location.pathname.replace(/\/$/, "") || "/"
+  if (pathname === "/register") {
+    void loadRegisterPage().catch(() => undefined)
+  } else {
+    void loadLoginPage().catch(() => undefined)
+  }
+  await ensureLanguageData(getInitialLanguage()).catch(() => undefined)
+  ReactDOM.createRoot(document.getElementById("root")!).render(
+    <React.StrictMode>
+      <QueryClientProvider client={queryClient}>
+        <RouterProvider router={router} />
+        <SiteTitleSync />
+        <Toaster />
+        <LanguageDomSync />
+      </QueryClientProvider>
+    </React.StrictMode>
+  )
+}
+void start()

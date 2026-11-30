@@ -18,6 +18,7 @@ import (
 	"strings"
 	"time"
 	"unicode"
+	"unicode/utf8"
 
 	"github.com/microcosm-cc/bluemonday"
 )
@@ -422,12 +423,9 @@ var errNotFound = errors.New("not found")
 const maxPasswordBytes = 72
 
 // validatePasswordLength enforces both bounds in one place.
-//
-// The lower bound counts bytes rather than runes to stay consistent with what bcrypt
-// consumes; the message says characters because that is what a user can act on.
 func validatePasswordLength(password string) error {
-	if len(password) < 8 {
-		return errors.New("密码至少需要 8 个字符")
+	if utf8.RuneCountInString(password) < 9 {
+		return errors.New("密码至少需要 9 个字符")
 	}
 	if len(password) > maxPasswordBytes {
 		return fmt.Errorf("密码过长，最多 %d 字节（一个中文字符约占 3 字节）", maxPasswordBytes)

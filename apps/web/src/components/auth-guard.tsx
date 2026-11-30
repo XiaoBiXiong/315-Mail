@@ -1,7 +1,7 @@
-import { errorMessage } from "@/lib/ui-errors"
+import { ApiError, errorMessage } from "@/lib/ui-errors"
 import React from "react"
 import { Navigate, useLocation } from "react-router-dom"
-import { useMe, isTimeoutError } from "@/hooks/use-me"
+import { useMe } from "@/hooks/use-me"
 import { AuthLoading, AuthError } from "@/components/auth-states"
 
 export function AuthGuard({ children }: { children: React.ReactNode }) {
@@ -9,9 +9,10 @@ export function AuthGuard({ children }: { children: React.ReactNode }) {
   const location = useLocation()
 
   if (me.isLoading) return <AuthLoading />
-  if (me.isError && isTimeoutError(me.error))
+  const sessionRejected = me.error instanceof ApiError && [401, 403].includes(me.error.status)
+  if (me.isError && !sessionRejected && !me.data?.user)
     return <AuthError message={errorMessage(me.error)} onRetry={() => me.refetch()} />
-  if (me.isError || !me.data?.user) {
+  if (sessionRejected || !me.data?.user) {
     return (
       <Navigate
         to="/login"

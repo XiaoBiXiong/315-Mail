@@ -11,7 +11,7 @@
     import { Editor } from "@tiptap/core"
     import StarterKit from "@tiptap/starter-kit"
     import { MailHtmlFrame } from "../src/components/mail-html-frame.tsx"
-    import { getInitialLanguage, setStoredLanguage } from "../src/lib/language.tsx"
+    import { ensureLanguageData, getInitialLanguage, setStoredLanguage } from "../src/lib/language.tsx"
     import {
       buildMailFrameSrcDoc,
       htmlComposerValue,
@@ -36,6 +36,7 @@
       ["en", "Show / hide original message", "Message body"],
     ]
     try {
+      await ensureLanguageData(originalLanguage)
       check(
         "normalize mixed reply prefixes",
         withPrefix(" Re: 回复：RE: 测试", "Re:") === "Re: 测试"
@@ -64,6 +65,7 @@
       check("current reply outside quote", doc.body.firstElementChild.textContent === "本次回复")
       const legacy = `本次回复\n\n${headers}\n\n> 第一行\n> \n> \n> 第二行`
       for (const [language, label] of languages) {
+        await ensureLanguageData(language)
         for (const [name, html, text] of [
           ["new quote", current + reply.html, ""],
           ["legacy HTML", plainTextToHtml(legacy), ""],
@@ -145,6 +147,7 @@
       check("collapse shrinks iframe", frame.getBoundingClientRect().height === collapsed)
       check("iframe remains sandboxed without scripts", !frame.sandbox.contains("allow-scripts"))
       for (const [language, label, title] of [...languages, languages[0]]) {
+        await ensureLanguageData(language)
         setStoredLanguage(language)
         const deadline = Date.now() + 3000
         while (

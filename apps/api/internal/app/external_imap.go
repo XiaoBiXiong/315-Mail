@@ -252,6 +252,12 @@ func (a *App) handleCreateExternalIMAPAccount(w http.ResponseWriter, r *http.Req
 		badRequest(w, err)
 		return
 	}
+	a.mailboxLifecycleMu.RLock()
+	defer a.mailboxLifecycleMu.RUnlock()
+	if err := a.validateExternalIMAPBindingOwner(r.Context(), user.ID, normalized.MailboxID); err != nil {
+		respondError(w, http.StatusConflict, "mailbox not found")
+		return
+	}
 	ciphertext, err := a.encryptExternalIMAPPassword(normalized.Password)
 	if err != nil {
 		respondError(w, http.StatusBadRequest, err.Error())
@@ -295,6 +301,12 @@ func (a *App) handleUpdateExternalIMAPAccount(w http.ResponseWriter, r *http.Req
 	normalized, err := a.normalizeExternalIMAPPayload(r.Context(), req, false)
 	if err != nil {
 		badRequest(w, err)
+		return
+	}
+	a.mailboxLifecycleMu.RLock()
+	defer a.mailboxLifecycleMu.RUnlock()
+	if err := a.validateExternalIMAPBindingOwner(r.Context(), user.ID, normalized.MailboxID); err != nil {
+		respondError(w, http.StatusConflict, "mailbox not found")
 		return
 	}
 	ciphertext := current.PasswordCiphertext
@@ -552,6 +564,12 @@ func (a *App) handleExternalIMAPOAuthCallback(w http.ResponseWriter, r *http.Req
 	}
 	if state.Email != "" && !strings.EqualFold(normalizeEmail(state.Email), authorizedEmail) {
 		respondError(w, http.StatusBadRequest, "oauth account email does not match requested external email")
+		return
+	}
+	a.mailboxLifecycleMu.RLock()
+	defer a.mailboxLifecycleMu.RUnlock()
+	if err := a.validateExternalIMAPBindingOwner(r.Context(), state.UserID, state.MailboxID); err != nil {
+		respondError(w, http.StatusBadRequest, "invalid oauth state")
 		return
 	}
 	id := newID("ximap")
@@ -1299,21 +1317,51 @@ func (a *App) syncExternalIMAPAccountFolder(ctx context.Context, accountID, fold
 }
 
 func (a *App) externalIMAPAccountByID(ctx context.Context, id string) (externalIMAPAccountRecord, error) {
-	row := a.db.QueryRowContext(ctx, `SELECT id,user_id,mailbox_id,name,host,port,tls_mode,username,password_ciphertext,auth_mode,oauth_provider,oauth_email,oauth_access_token_ciphertext,oauth_refresh_token_ciphertext,oauth_expiry,storage_mode,sync_read_state,enabled,last_sync_at,last_status,last_error,created_at,updated_at FROM external_imap_accounts WHERE id=? AND enabled=1`, id)
+	row := a.db.QueryRowContext(ctx, `SELECT id,user_id,mailbox_id,name,host,port,tls_mode,username,password_ciphertext,auth_mode,oauth_provider,oauth_email,oauth_access_token_ciphertext,oauth_refresh_token_ciphertext,oauth_expiry,storage_mode,sync_read_state,enabled,last_sync_at,last_status,last_error,created_at,updated_at FROM external_imap_accounts WHERE id=? AND enabled=1 AND EXISTS (SELECT 1 FROM mailboxes mb JOIN users u ON u.id=mb.user_id WHERE mb.id=external_imap_accounts.mailbox_id AND mb.user_id=external_imap_accounts.user_id AND mb.status='active' AND u.disabled=0)`, id)
 	return scanExternalIMAPAccount(row)
 }
 
-func (a *App) syncExternalIMAPFolder(ctx context.Context, account externalIMAPAccountRecord, client externalIMAPClient, folder externalIMAPRemoteFolder) (int, int, int, error) {
+func (a *App) validateExternalIMAPBindingOwner(ctx context.Context, userID, mailboxID string) error {
+	user, err := a.userByID(ctx, userID)
+	if err != nil {
+		return err
+	}
+	if user.Disabled || !userHasPermission(user, PermissionMailAccess) {
+		return errors.New("external account owner unavailable")
+	}
+	_, err = a.mailboxForUserByID(ctx, userID, mailboxID)
+	return err
+}
+
+func (a *App) prepareExternalIMAPFolder(ctx context.Context, account externalIMAPAccountRecord, folder externalIMAPRemoteFolder) (string, externalIMAPFolderState, error) {
+	a.mailboxLifecycleMu.RLock()
+	defer a.mailboxLifecycleMu.RUnlock()
+	fresh, err := a.externalIMAPAccountByID(ctx, account.ID)
+	if err != nil {
+		return "", externalIMAPFolderState{}, err
+	}
+	if fresh.UserID != account.UserID || fresh.MailboxID != account.MailboxID {
+		return "", externalIMAPFolderState{}, errors.New("external account mailbox ownership changed")
+	}
 	localFolderName := externalIMAPLocalFolderName(account.ID, folder.Name)
 	localFolderID, err := a.ensureFolder(ctx, account.MailboxID, localFolderName)
 	if err != nil {
-		return 0, 0, 0, err
+		return "", externalIMAPFolderState{}, err
 	}
 	state := a.loadExternalIMAPFolderState(ctx, account.ID, folder.Name)
 	if state.LocalFolderID != "" && state.LocalFolderID != localFolderID {
 		if err := a.moveExternalIMAPMessagesToFolder(ctx, account.ID, account.MailboxID, folder.Name, localFolderID); err != nil {
-			return 0, 0, 0, err
+			return "", externalIMAPFolderState{}, err
 		}
+	}
+
+	return localFolderID, state, nil
+}
+
+func (a *App) syncExternalIMAPFolder(ctx context.Context, account externalIMAPAccountRecord, client externalIMAPClient, folder externalIMAPRemoteFolder) (int, int, int, error) {
+	localFolderID, state, err := a.prepareExternalIMAPFolder(ctx, account, folder)
+	if err != nil {
+		return 0, 0, 0, err
 	}
 	imported, skipped, failed := 0, 0, 0
 	lastUID := state.LastUID
@@ -1363,16 +1411,13 @@ func (a *App) syncExternalIMAPFolder(ctx context.Context, account externalIMAPAc
 			stored.FolderID = localFolderID
 			stored.RecipientAddr = account.Username
 			stored.IsRead = item.IsRead
-			msgID, err := a.insertExternalIMAPMessageOnce(ctx, account, folder.Name, item, stored, attachments)
+			msgID, err := a.importExternalIMAPMessage(ctx, account, folder.Name, item, stored, attachments)
 			if err != nil {
 				failed++
 				stop = true
 				break
 			}
 			if msgID != "" {
-				if err := a.writeStoredMessageToMaildir(ctx, msgID, stored, attachments); err != nil {
-					a.log.Warn("failed to write external imap message to maildir", "message", msgID, "error", err)
-				}
 				if strings.EqualFold(folder.Name, "INBOX") {
 					a.applyInboundControls(ctx, msgID, account.MailboxID, stored.From, stored.Subject)
 				}
@@ -1454,11 +1499,18 @@ func (a *App) externalIMAPRemoteMessageExists(ctx context.Context, accountID, fo
 
 func (a *App) insertExternalIMAPMessageOnce(ctx context.Context, account externalIMAPAccountRecord, folder string, item externalIMAPRemoteMessage, msg storedMessage, attachments []AttachmentInput) (string, error) {
 	now := a.now().UTC().Format(time.RFC3339Nano)
-	tx, err := a.db.BeginTx(ctx, nil)
+	tx, err := a.beginMessageTransaction(ctx)
 	if err != nil {
 		return "", err
 	}
 	defer tx.Rollback()
+	var valid int
+	if err = tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM external_imap_accounts ea JOIN mailboxes mb ON mb.id=ea.mailbox_id JOIN users u ON u.id=mb.user_id WHERE ea.id=? AND ea.user_id=? AND ea.mailbox_id=? AND ea.enabled=1 AND mb.user_id=ea.user_id AND mb.status='active' AND u.disabled=0`, account.ID, account.UserID, msg.MailboxID).Scan(&valid); err != nil {
+		return "", err
+	}
+	if valid != 1 || msg.MailboxID != account.MailboxID {
+		return "", errors.New("external account mailbox ownership changed")
+	}
 	query := insertIgnoreSQL(a.cfg.DBDriver, `INSERT INTO external_imap_messages(account_id,remote_folder,uid_validity,uid,message_id,is_read,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?)`, `(account_id,remote_folder,uid_validity,uid)`)
 	res, err := tx.ExecContext(ctx, query, account.ID, folder, item.UIDValidity, item.UID, msg.MessageID, boolInt(item.IsRead), now, now)
 	if err != nil {
@@ -2246,4 +2298,19 @@ func imapAddresses(addrs []imap.Address) []string {
 		}
 	}
 	return out
+}
+
+func (a *App) importExternalIMAPMessage(ctx context.Context, account externalIMAPAccountRecord, folder string, item externalIMAPRemoteMessage, stored storedMessage, attachments []AttachmentInput) (string, error) {
+	a.mailboxLifecycleMu.RLock()
+	defer a.mailboxLifecycleMu.RUnlock()
+	id, err := a.insertExternalIMAPMessageOnce(ctx, account, folder, item, stored, attachments)
+	if err != nil {
+		return "", err
+	}
+	if id != "" {
+		if err := a.writeStoredMessageToMaildir(ctx, id, stored, attachments); err != nil {
+			a.log.Warn("failed to write external imap message to maildir", "message", id, "error", err)
+		}
+	}
+	return id, nil
 }

@@ -18,8 +18,8 @@ export type AdminSection =
 export const adminSectionLabels: Record<AdminSection, string> = {
   overview: "概览",
   users: "用户",
-  permissionGroups: "权限组",
-  domains: "域名",
+  permissionGroups: "权限管理",
+  domains: "域名管理",
   mailboxes: "邮箱账号",
   aliases: "别名转发",
   messages: "全部邮件",
@@ -46,6 +46,7 @@ export const adminSectionPermissions: Record<AdminSection, PermissionKey[]> = {
 }
 
 export const defaultPermissionLimits: PermissionLimits = {
+  totalStorageMb: 0,
   maxAttachmentMb: 25,
   smtpDailyLimit: 200,
   smtpMinuteLimit: 20,

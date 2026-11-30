@@ -19,10 +19,11 @@ type mailboxReadAccess struct {
 	Scope            string
 	IncludeStarred   bool
 	AllowAttachments bool
+	ReadableLabelIDs map[string]struct{}
 }
 
-const mailboxShareSelect = `SELECT ms.id,ms.mailbox_id,mb.address,ms.owner_user_id,own.email,own.display_name,
-	ms.shared_with_user_id,recipient.email,recipient.display_name,ms.scope,ms.include_starred,ms.allow_attachments,
+const mailboxShareSelect = `SELECT ms.id,ms.mailbox_id,mb.address,ms.owner_user_id,COALESCE((SELECT username FROM account_identities WHERE user_id=own.id),own.email),own.display_name,
+	ms.shared_with_user_id,COALESCE((SELECT username FROM account_identities WHERE user_id=recipient.id),recipient.email),recipient.display_name,ms.scope,ms.include_starred,ms.allow_attachments,
 	ms.version,ms.expires_at,ms.last_accessed_at,ms.revoked_at,ms.left_at,ms.created_at
 	FROM mailbox_shares ms
 	JOIN mailboxes mb ON mb.id=ms.mailbox_id
@@ -48,9 +49,9 @@ func (a *App) handleSearchShareUsers(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	like := "%" + escapeLike(strings.ToLower(query)) + "%"
-	rows, err := a.db.QueryContext(r.Context(), `SELECT id,email,display_name FROM users
-		WHERE id<>? AND disabled=0 AND (lower(email) LIKE ? ESCAPE '\' OR lower(display_name) LIKE ? ESCAPE '\')
-		ORDER BY display_name,email LIMIT 10`, user.ID, like, like)
+	rows, err := a.db.QueryContext(r.Context(), `SELECT u.id,ai.username,u.display_name FROM users u JOIN account_identities ai ON ai.user_id=u.id
+		WHERE u.id<>? AND u.disabled=0 AND lower(ai.username) LIKE ? ESCAPE '\'
+		ORDER BY ai.username,u.id LIMIT 10`, user.ID, like)
 	if err != nil {
 		respondError(w, http.StatusInternalServerError, "failed to search users")
 		return
@@ -110,7 +111,7 @@ func (a *App) handleListReceivedMailboxShares(w http.ResponseWriter, r *http.Req
 }
 
 func (a *App) respondMailboxShareList(w http.ResponseWriter, r *http.Request, where string, args ...any) {
-	rows, err := a.db.QueryContext(r.Context(), mailboxShareSelect+` WHERE `+where+` ORDER BY ms.created_at DESC`, args...)
+	rows, err := a.db.QueryContext(r.Context(), mailboxShareSelect+` WHERE (`+where+`) AND mb.status<>'released' ORDER BY ms.created_at DESC`, args...)
 	if err != nil {
 		respondError(w, http.StatusInternalServerError, "failed to load mailbox shares")
 		return
@@ -145,6 +146,8 @@ func (a *App) respondMailboxShareList(w http.ResponseWriter, r *http.Request, wh
 }
 
 func (a *App) handleCreateMailboxShare(w http.ResponseWriter, r *http.Request) {
+	a.mailboxLifecycleMu.RLock()
+	defer a.mailboxLifecycleMu.RUnlock()
 	var req struct {
 		MailboxID        string `json:"mailboxId"`
 		SharedWithUserID string `json:"sharedWithUserId"`
@@ -187,17 +190,23 @@ func (a *App) handleCreateMailboxShare(w http.ResponseWriter, r *http.Request) {
 	defer tx.Rollback()
 	stamp := now.Format(time.RFC3339Nano)
 	id := newID("shr")
-	var existingID string
+	var existingID, existingOwner string
 	var revokedAt, leftAt sql.NullString
-	err = tx.QueryRowContext(r.Context(), `SELECT id,revoked_at,left_at FROM mailbox_shares WHERE mailbox_id=? AND shared_with_user_id=?`, mb.ID, target.ID).Scan(&existingID, &revokedAt, &leftAt)
+	err = tx.QueryRowContext(r.Context(), `SELECT id,owner_user_id,revoked_at,left_at FROM mailbox_shares WHERE mailbox_id=? AND shared_with_user_id=?`, mb.ID, target.ID).Scan(&existingID, &existingOwner, &revokedAt, &leftAt)
 	if err == nil {
 		if !revokedAt.Valid && !leftAt.Valid {
 			respondError(w, http.StatusConflict, "该邮箱已共享给此用户")
 			return
 		}
 		id = existingID
-		if _, err = tx.ExecContext(r.Context(), `UPDATE mailbox_shares SET scope=?,include_starred=?,allow_attachments=?,expires_at=?,last_accessed_at=NULL,
-			revoked_at=NULL,left_at=NULL,version=version+1,updated_at=? WHERE id=?`, req.Scope, req.IncludeStarred, allowAttachments, *expiresAt, stamp, id); err != nil {
+		if existingOwner != currentUser(r).ID {
+			if _, err = tx.ExecContext(r.Context(), `UPDATE mailbox_shares SET created_at=? WHERE id=?`, stamp, id); err != nil {
+				respondError(w, http.StatusInternalServerError, "failed to restore mailbox share")
+				return
+			}
+		}
+		if _, err = tx.ExecContext(r.Context(), `UPDATE mailbox_shares SET owner_user_id=?,scope=?,include_starred=?,allow_attachments=?,expires_at=?,last_accessed_at=NULL,
+			revoked_at=NULL,left_at=NULL,version=version+1,updated_at=? WHERE id=?`, currentUser(r).ID, req.Scope, req.IncludeStarred, allowAttachments, *expiresAt, stamp, id); err != nil {
 			respondError(w, http.StatusInternalServerError, "failed to restore mailbox share")
 			return
 		}
@@ -394,11 +403,12 @@ func (a *App) handleLeaveMailboxShare(w http.ResponseWriter, r *http.Request) {
 
 func (a *App) handleMailboxShareAudit(w http.ResponseWriter, r *http.Request) {
 	id := strings.TrimSpace(chi.URLParam(r, "id"))
-	if _, err := a.mailboxShareByID(r.Context(), id, currentUser(r).ID); err != nil {
+	share, err := a.mailboxShareByID(r.Context(), id, currentUser(r).ID)
+	if err != nil {
 		respondError(w, http.StatusNotFound, "mailbox share not found")
 		return
 	}
-	rows, err := a.db.QueryContext(r.Context(), `SELECT e.id,e.share_id,u.email,e.event,e.details_json,e.created_at
+	rows, err := a.db.QueryContext(r.Context(), `SELECT e.id,e.share_id,COALESCE((SELECT username FROM account_identities WHERE user_id=u.id),u.email),e.event,e.details_json,e.created_at
 		FROM mailbox_share_audit_events e JOIN users u ON u.id=e.actor_user_id WHERE e.share_id=? ORDER BY e.created_at DESC`, id)
 	if err != nil {
 		respondError(w, http.StatusInternalServerError, "failed to load mailbox share audit")
@@ -416,6 +426,9 @@ func (a *App) handleMailboxShareAudit(w http.ResponseWriter, r *http.Request) {
 		item.Details = map[string]any{}
 		_ = json.Unmarshal([]byte(details), &item.Details)
 		item.CreatedAt = parseTime(created)
+		if item.CreatedAt.Before(share.CreatedAt) {
+			continue
+		}
 		items = append(items, item)
 	}
 	respondJSON(w, http.StatusOK, map[string]any{"items": items})
@@ -504,7 +517,26 @@ func (a *App) mailboxReadAccessWithID(r *http.Request, mailboxID string) (*mailb
 	mb.ShareIncludesStarred = includeStarred
 	mb.ShareAllowsAttachments = allowAttachments
 	a.recordMailboxShareAccess(r.Context(), shareID, mb.ID, user.ID)
-	return &mailboxReadAccess{Mailbox: &mb, ShareID: shareID, Scope: scope, IncludeStarred: includeStarred, AllowAttachments: allowAttachments}, nil
+	access := &mailboxReadAccess{Mailbox: &mb, ShareID: shareID, Scope: scope, IncludeStarred: includeStarred, AllowAttachments: allowAttachments}
+	if scope == "custom" {
+		rows, err := a.db.QueryContext(r.Context(), `SELECT label_id FROM mailbox_share_labels WHERE share_id=?`, shareID)
+		if err != nil {
+			return nil, err
+		}
+		defer rows.Close()
+		access.ReadableLabelIDs = make(map[string]struct{})
+		for rows.Next() {
+			var id string
+			if err := rows.Scan(&id); err != nil {
+				return nil, err
+			}
+			access.ReadableLabelIDs[id] = struct{}{}
+		}
+		if err := rows.Err(); err != nil {
+			return nil, err
+		}
+	}
+	return access, nil
 }
 
 func (a *App) mailboxShareCanReadFolder(ctx context.Context, access *mailboxReadAccess, folderID string) bool {
@@ -526,9 +558,8 @@ func (a *App) mailboxShareCanReadLabel(ctx context.Context, access *mailboxReadA
 	if access.Owner || access.Scope == "all" {
 		return true
 	}
-	var count int
-	_ = a.db.QueryRowContext(ctx, `SELECT COUNT(1) FROM mailbox_share_labels WHERE share_id=? AND label_id=?`, access.ShareID, labelID).Scan(&count)
-	return count > 0
+	_, allowed := access.ReadableLabelIDs[labelID]
+	return allowed
 }
 
 func (a *App) mailboxShareCanReadMessage(ctx context.Context, access *mailboxReadAccess, messageID string) bool {

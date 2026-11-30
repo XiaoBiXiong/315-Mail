@@ -15,6 +15,8 @@ import (
 // use a database advisory lock so multiple API replicas share the same boundary.
 func (a *App) collectionMutationLock(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		a.mailboxLifecycleMu.Lock()
+		defer a.mailboxLifecycleMu.Unlock()
 		a.collectionMu.Lock()
 		defer a.collectionMu.Unlock()
 		if a.cfg.DBDriver != databaseDriverSQLite {
@@ -95,7 +97,7 @@ func (a *App) handleGetDomainCollection(w http.ResponseWriter, r *http.Request) 
 func (a *App) handleCollectionTargets(w http.ResponseWriter, r *http.Request) {
 	rows, err := a.db.QueryContext(r.Context(), `SELECT m.id,m.address FROM mailboxes m
  JOIN domains d ON d.id=m.domain_id JOIN users u ON u.id=m.user_id
- WHERE m.status='active' AND d.status='active' AND u.disabled=0
+ WHERE m.status='active' AND d.status='active' AND u.disabled=0 AND NOT EXISTS (SELECT 1 FROM mailbox_management mm WHERE mm.mailbox_id=m.id AND mm.owner_user_id=m.user_id AND mm.receiving_paused<>0)
  AND NOT EXISTS (SELECT 1 FROM aliases al WHERE LOWER(al.source)=LOWER(m.address) AND al.enabled=1 AND LOWER(al.destination)<>LOWER(m.address)) ORDER BY m.address`)
 	if err != nil {
 		respondError(w, 500, "failed to load collection targets")
@@ -155,7 +157,7 @@ func (a *App) handleSetDomainCollection(w http.ResponseWriter, r *http.Request) 
 		var count int
 		if err := tx.QueryRowContext(r.Context(), `SELECT COUNT(*) FROM domains s,mailboxes m
     JOIN domains d ON d.id=m.domain_id JOIN users u ON u.id=m.user_id
-    WHERE s.id=? AND s.status='active' AND m.id=? AND m.status='active' AND d.status='active' AND u.disabled=0
+    WHERE s.id=? AND s.status='active' AND m.id=? AND m.status='active' AND d.status='active' AND u.disabled=0 AND NOT EXISTS (SELECT 1 FROM mailbox_management mm WHERE mm.mailbox_id=m.id AND mm.owner_user_id=m.user_id AND mm.receiving_paused<>0)
     AND NOT EXISTS (SELECT 1 FROM aliases al WHERE LOWER(al.source)=LOWER(m.address) AND al.enabled=1 AND LOWER(al.destination)<>LOWER(m.address))`, id, req.TargetMailboxID).Scan(&count); err != nil {
 			respondError(w, 500, "failed to validate collection target")
 			return
@@ -215,6 +217,12 @@ func (a *App) collectionTargetInUse(ctx context.Context, kind, id string) error 
 	if n > 0 {
 		return errCollectionTargetInUse
 	}
+	if err := a.db.QueryRowContext(ctx, "SELECT COUNT(*) FROM mailboxes m WHERE "+clause+" AND m.status='released'", id).Scan(&n); err != nil {
+		return err
+	}
+	if n > 0 {
+		return errMailboxRetention
+	}
 	return nil
 }
 
@@ -236,7 +244,7 @@ var errCollectionTargetInUse = errors.New("resource is a unified collection targ
 var errCollectionAlias = errors.New("collection target cannot be a forwarding alias")
 
 func respondCollectionGuardError(w http.ResponseWriter, err error) {
-	if errors.Is(err, errCollectionTargetInUse) || errors.Is(err, errCollectionAlias) {
+	if errors.Is(err, errCollectionTargetInUse) || errors.Is(err, errCollectionAlias) || errors.Is(err, errMailboxRetention) {
 		respondError(w, http.StatusConflict, err.Error())
 		return
 	}

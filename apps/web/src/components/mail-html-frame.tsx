@@ -2,15 +2,7 @@ import * as React from "react"
 import { buildMailFrameSrcDoc } from "@/components/mail-content"
 import { translateUiText, useLanguage } from "@/lib/language"
 
-/**
- * Renders untrusted mail HTML inside a sandboxed iframe.
- *
- * Both the webmail reader and the admin message viewer must use this. Sanitising
- * with DOMPurify alone is not enough: its default allow-list keeps `style`
- * attributes and `<style>` blocks, so a message could position an invisible overlay
- * over the surrounding application chrome. Rendering into an iframe without
- * `allow-scripts` confines both scripts and CSS to the frame.
- */
+// The sandbox confines untrusted mail CSS and disables scripts in reader and admin views.
 export function MailHtmlFrame({
   bodyHtml,
   bodyText,
@@ -36,8 +28,7 @@ export function MailHtmlFrame({
     if (!frame || !doc) return
     const body = doc.body
     const html = doc.documentElement
-    // Measure without the previous viewport height, so collapsing a quote can
-    // shrink the frame again instead of leaving a large empty area.
+    // Reset the viewport height so collapsing a quote can shrink the frame.
     frame.style.height = "0px"
     const nextHeight = Math.max(
       minHeight,

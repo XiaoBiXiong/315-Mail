@@ -7,8 +7,6 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
-	"os"
-	"path/filepath"
 	"strings"
 	"time"
 )
@@ -57,6 +55,11 @@ func (a *App) localRecipientTargets(ctx context.Context, recipients []string) (m
 		}
 		seen[address] = true
 		base := baseRecipient(address)
+		if blocked, err := a.mailboxRecipientBlocked(ctx, base); err != nil {
+			return false, err
+		} else if blocked {
+			return false, errMailboxNotReceiving
+		}
 		var id string
 		err := a.db.QueryRowContext(ctx, "SELECT m.id FROM mailboxes m JOIN domains d ON d.id=m.domain_id JOIN users u ON u.id=m.user_id WHERE m.address=? AND m.status='active' AND d.status='active' AND u.disabled=0", base).Scan(&id)
 		if err != nil && !errors.Is(err, sql.ErrNoRows) {
@@ -272,20 +275,11 @@ func (a *App) completeLocalDelivery(ctx context.Context, id, token string) error
 	msg.RecipientAddr = address
 	msg.MessageUID = newID("uid")
 	msg.ThreadID = a.resolveThreadID(ctx, target, msg.MessageID, msg.InReplyTo, msg.References)
-	tx, err := a.db.BeginTx(ctx, nil)
+	tx, err := a.beginMessageTransaction(ctx)
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback()
-	createdMessageID := ""
-	committed := false
-	defer func() {
-		if !committed && createdMessageID != "" {
-			_ = tx.Rollback()
-			// Only this transaction's newly generated attachment directory.
-			_ = os.RemoveAll(filepath.Join(a.cfg.DataDir, "attachments", createdMessageID))
-		}
-	}()
 	// Row lock protects insertion and its durable id from concurrent lease recovery.
 	res, err := tx.ExecContext(ctx, "UPDATE local_delivery_jobs SET lease_until=? WHERE id=? AND lease_token=?", a.now().UTC().Add(5*time.Minute).Format(time.RFC3339Nano), id, token)
 	if err != nil {
@@ -296,6 +290,13 @@ func (a *App) completeLocalDelivery(ctx context.Context, id, token string) error
 	if _, err = tx.ExecContext(ctx, "UPDATE mailboxes SET quota_mb=quota_mb WHERE id=?", target); err != nil {
 		return err
 	}
+	var receiving int
+	if err = tx.QueryRowContext(ctx, mailboxCanReceiveSQL, target).Scan(&receiving); err != nil {
+		return err
+	}
+	if receiving != 1 {
+		return errMailboxNotReceiving
+	}
 	if err = tx.QueryRowContext(ctx, "SELECT message_id FROM local_delivery_jobs WHERE id=? AND lease_token=?", id, token).Scan(&messageID); err != nil {
 		return err
 	}
@@ -304,7 +305,6 @@ func (a *App) completeLocalDelivery(ctx context.Context, id, token string) error
 		if err != nil {
 			return err
 		}
-		createdMessageID = messageID
 		var added int64
 		for _, att := range payload.Attachments {
 			data, e := att.contentBytes()
@@ -330,7 +330,6 @@ func (a *App) completeLocalDelivery(ctx context.Context, id, token string) error
 	}
 	// A failed COMMIT acknowledgement can still mean the database committed.
 	// Do not remove attachment files in that uncertain state.
-	committed = true
 	if err = tx.Commit(); err != nil {
 		return err
 	}

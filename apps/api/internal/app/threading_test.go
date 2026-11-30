@@ -51,6 +51,10 @@ func TestMigrateMessageThreadsWithUnregisteredMail(t *testing.T) {
 				t.Fatalf("%s: thread_id=%q, want %q", id, got, want)
 			}
 		}
+		var indexCount int
+		if err := db.QueryRowContext(ctx, `SELECT COUNT(*) FROM sqlite_master WHERE type='index' AND name='idx_messages_mailbox_thread'`).Scan(&indexCount); err != nil || indexCount != 1 {
+			t.Fatalf("thread index missing after legacy upgrade: %d %v", indexCount, err)
+		}
 		var count int
 		if err := db.QueryRowContext(ctx, `SELECT COUNT(*) FROM messages WHERE mailbox_id IS NULL`).Scan(&count); err != nil {
 			t.Fatal(err)

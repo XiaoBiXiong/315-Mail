@@ -1,3 +1,4 @@
+import { adminSectionLabels } from "@/components/admin-config"
 import { LanguageSelector } from "@/components/language-selector"
 import { uiText, useLanguage as useUiLanguage } from "@/lib/language"
 import * as React from "react"
@@ -53,13 +54,13 @@ const adminSections: {
   { key: "users", label: "用户", icon: <Users />, permissions: ["admin.users.view"] },
   {
     key: "permissionGroups",
-    label: "权限组",
+    label: adminSectionLabels.permissionGroups,
     icon: <ShieldCheck />,
     permissions: ["admin.permission_groups.view"],
   },
   {
     key: "domains",
-    label: "域名",
+    label: adminSectionLabels.domains,
     icon: <Globe2 />,
     permissions: ["admin.domains.view", "admin.dns.view"],
   },
@@ -80,6 +81,35 @@ const adminSections: {
     permissions: ["admin.settings.view", "admin.templates.view"],
   },
 ]
+
+function SiteIcon() {
+  const [version, setVersion] = React.useState(() => Date.now())
+  const [failed, setFailed] = React.useState(false)
+
+  React.useEffect(() => {
+    const refresh = () => {
+      setFailed(false)
+      setVersion(Date.now())
+    }
+    window.addEventListener("site-icon-updated", refresh)
+    return () => window.removeEventListener("site-icon-updated", refresh)
+  }, [])
+
+  return failed ? (
+    <div className="flex aspect-square size-8 shrink-0 items-center justify-center rounded-lg bg-primary text-primary-foreground">
+      <Mail className="size-4" />
+    </div>
+  ) : (
+    <img
+      src={`/api/favicon.ico?v=${version}`}
+      alt=""
+      width={32}
+      height={32}
+      className="size-8 shrink-0 object-contain"
+      onError={() => setFailed(true)}
+    />
+  )
+}
 
 export function ProtectedLayout() {
   useUiLanguage()
@@ -121,12 +151,10 @@ function ProtectedContent() {
             <SidebarMenuItem>
               <SidebarMenuButton size="lg" asChild>
                 <Link to="/">
-                  <div className="flex aspect-square size-8 items-center justify-center rounded-lg bg-primary text-primary-foreground">
-                    <Mail className="size-4" />
-                  </div>
+                  <SiteIcon />
                   <div className="grid flex-1 text-left text-sm leading-tight">
                     <span className="truncate font-semibold">
-                      {publicSettings.data?.siteTitle || "LanQin Email"}
+                      {publicSettings.data?.siteTitle || "315Mail"}
                     </span>
                   </div>
                 </Link>
@@ -160,7 +188,9 @@ function ProtectedContent() {
                   </Avatar>
                   <div className="grid flex-1 text-left text-sm leading-tight">
                     <span className="truncate font-semibold">{user.displayName}</span>
-                    <span className="truncate text-xs text-muted-foreground">{user.email}</span>
+                    <span className="truncate text-xs text-muted-foreground">
+                      {user.username || user.email}
+                    </span>
                   </div>
                   <Badge
                     variant={user.role === "admin" ? "default" : "secondary"}
@@ -191,7 +221,7 @@ function ProtectedContent() {
                     visibleAdminSections.find((item) => item.key === adminSection)?.label ||
                       "系统管理"
                   )
-                : publicSettings.data?.siteTitle || "LanQin Email"}
+                : publicSettings.data?.siteTitle || "315Mail"}
             </div>
           </div>
           <Outlet />

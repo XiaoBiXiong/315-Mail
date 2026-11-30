@@ -11,6 +11,7 @@ import { useMe } from "@/hooks/use-me"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
+import { Switch } from "@/components/ui/switch"
 import {
   Select,
   SelectContent,
@@ -22,6 +23,7 @@ import { useToast } from "@/hooks/use-toast"
 import { PasswordInput } from "@/components/ui/password-input"
 import { TurnstileBox } from "@/components/turnstile-box"
 import { validatePasswordConfirm } from "@/lib/validation"
+import { cn } from "@/lib/utils"
 
 export function RegisterPage() {
   useUiLanguage()
@@ -41,10 +43,15 @@ export function RegisterPage() {
   })
   const [turnstileToken, setTurnstileToken] = React.useState("")
   const [domainId, setDomainId] = React.useState("")
+  const [username, setUsername] = React.useState("")
+  const [localPart, setLocalPart] = React.useState("")
+  const [createMailbox, setCreateMailbox] = React.useState(true)
+  const [fieldErrors, setFieldErrors] = React.useState<Record<string, string>>({})
   const domains: PublicDomain[] = linuxDoRegistration
     ? pendingLinuxDo.data?.domains || []
     : publicSettings.data?.mailboxDomains || []
-  const selectedDomain = domains.find((d) => d.id === domainId)
+  const chosenDomainId = domains.some((d) => d.id === domainId) ? domainId : domains[0]?.id || ""
+  const selectedDomain = domains.find((d) => d.id === chosenDomainId)
 
   const register = useMutation({
     mutationFn: (form: FormData) => {
@@ -54,34 +61,34 @@ export function RegisterPage() {
 
       if (linuxDoRegistration) {
         const localPart = String(form.get("localPart") || "").trim()
-        if (!domainId || !selectedDomain || !localPart)
+        if (!chosenDomainId || !selectedDomain || !localPart)
           throw new Error("请选择邮箱域名并填写邮箱前缀")
         return api.linuxDoRegister({
-          domainId,
+          domainId: chosenDomainId,
           localPart,
+          username,
           displayName: String(form.get("displayName") || ""),
           password,
           turnstileToken,
         })
       }
 
-      if (domainId && selectedDomain) {
+      if (createMailbox && selectedDomain) {
         const localPart = String(form.get("localPart") || "").trim()
         if (!localPart) throw new Error("请输入邮箱前缀")
         return api.register({
-          email: `${localPart}@${selectedDomain.name}`,
+          username,
           displayName: String(form.get("displayName") || ""),
           password,
           turnstileToken,
-          domainId,
+          domainId: chosenDomainId,
           localPart,
           inviteCode: String(form.get("inviteCode") || ""),
         })
       }
 
-      // Fallback: no domains available, use email directly
       return api.register({
-        email: String(form.get("email") || ""),
+        username,
         displayName: String(form.get("displayName") || ""),
         password,
         turnstileToken,
@@ -105,7 +112,7 @@ export function RegisterPage() {
             <LanguageSelector />
           </div>
           <h1 className="text-3xl font-semibold tracking-tight">
-            {publicSettings.data?.siteTitle || "LanQin Email"}
+            {publicSettings.data?.siteTitle || "315Mail"}
           </h1>
         </div>
         <div className="rounded-lg border bg-background p-6 shadow-sm sm:p-7">
@@ -159,13 +166,50 @@ export function RegisterPage() {
           ) : (
             <form
               className="space-y-5"
+              noValidate
+              onInvalid={(e) => {
+                e.preventDefault()
+                const input = e.target as HTMLInputElement
+                let message = "请检查此项"
+                if (input.name === "username") {
+                  message = input.validity.valueMissing
+                    ? "请输入用户名"
+                    : input.validity.tooShort
+                      ? "用户名至少 5 位"
+                      : "用户名含不支持的字符"
+                } else if (input.name === "password") {
+                  message = input.validity.valueMissing ? "请输入密码" : "密码至少 9 位"
+                } else if (input.name === "confirmPassword") {
+                  message = input.validity.valueMissing ? "请再次输入密码" : "密码至少 9 位"
+                } else if (input.name === "localPart") {
+                  message = "请输入邮箱前缀"
+                } else if (input.name === "inviteCode") {
+                  message = "请输入邀请码"
+                }
+                setFieldErrors((errors) => ({ ...errors, [input.name]: message }))
+              }}
+              onInput={(e) => {
+                const name = (e.target as HTMLInputElement).name
+                setFieldErrors((errors) => (errors[name] ? { ...errors, [name]: "" } : errors))
+              }}
               onSubmit={(e) => {
                 e.preventDefault()
+                setFieldErrors({})
+                if (!e.currentTarget.checkValidity()) {
+                  e.currentTarget.querySelector<HTMLInputElement>(":invalid")?.focus()
+                  return
+                }
+                const form = new FormData(e.currentTarget)
+                if (form.get("password") !== form.get("confirmPassword")) {
+                  setFieldErrors({ confirmPassword: "两次输入的密码不一致" })
+                  e.currentTarget.querySelector<HTMLInputElement>("#confirmPassword")?.focus()
+                  return
+                }
                 if (turnstileRequired && !turnstileToken) {
                   toast({ title: "请先完成人机验证" })
                   return
                 }
-                register.mutate(new FormData(e.currentTarget))
+                register.mutate(form)
               }}
             >
               {linuxDoRegistration && pendingLinuxDo.data && (
@@ -176,7 +220,29 @@ export function RegisterPage() {
                   </span>
                 </div>
               )}
-              {domains.length > 0 ? (
+              <div className="space-y-2">
+                <Label htmlFor="displayName" className="text-sm font-medium">
+                  {uiText("昵称")}
+                </Label>
+                <Input
+                  id="displayName"
+                  name="displayName"
+                  autoComplete="name"
+                  defaultValue={linuxDoRegistration ? pendingLinuxDo.data?.displayName : ""}
+                  className="h-11 text-base"
+                />
+              </div>
+              {!linuxDoRegistration && domains.length > 0 && (
+                <div className="flex items-center justify-between gap-3">
+                  <Label htmlFor="createMailbox">{uiText("创建首个邮箱")}</Label>
+                  <Switch
+                    id="createMailbox"
+                    checked={createMailbox}
+                    onCheckedChange={setCreateMailbox}
+                  />
+                </div>
+              )}
+              {domains.length > 0 && (linuxDoRegistration || createMailbox) ? (
                 <div className="space-y-2">
                   <Label htmlFor="localPart" className="text-sm font-medium">
                     {uiText("邮箱地址")}
@@ -186,10 +252,14 @@ export function RegisterPage() {
                       id="localPart"
                       name="localPart"
                       className="h-11 text-base"
+                      value={localPart}
+                      onChange={(e) => setLocalPart(e.target.value)}
                       placeholder={uiText("邮箱前缀")}
+                      aria-invalid={!!fieldErrors.localPart}
+                      aria-describedby={fieldErrors.localPart ? "localPart-error" : undefined}
                       required
                     />
-                    <Select value={domainId} onValueChange={setDomainId} required>
+                    <Select value={chosenDomainId} onValueChange={setDomainId} required>
                       <SelectTrigger className="h-11">
                         <SelectValue placeholder={uiText("选择域名")} />
                       </SelectTrigger>
@@ -202,33 +272,26 @@ export function RegisterPage() {
                       </SelectContent>
                     </Select>
                   </div>
+                  <RegistrationFieldError name="localPart" message={fieldErrors.localPart} />
                 </div>
-              ) : (
-                <div className="space-y-2">
-                  <Label htmlFor="email" className="text-sm font-medium">
-                    {uiText("邮箱")}
-                  </Label>
-                  <Input
-                    id="email"
-                    name="email"
-                    type="email"
-                    autoComplete="username"
-                    required
-                    className="h-11 text-base"
-                  />
-                </div>
-              )}
+              ) : null}
               <div className="space-y-2">
-                <Label htmlFor="displayName" className="text-sm font-medium">
-                  {uiText("显示名称")}
-                </Label>
+                <Label htmlFor="username">{uiText("用户名")}</Label>
                 <Input
-                  id="displayName"
-                  name="displayName"
-                  autoComplete="name"
-                  defaultValue={linuxDoRegistration ? pendingLinuxDo.data?.displayName : ""}
-                  className="h-11 text-base"
+                  id="username"
+                  name="username"
+                  autoComplete="username"
+                  required
+                  minLength={5}
+                  maxLength={32}
+                  pattern={"[a-zA-Z0-9_.+!！@#￥¥%&*\\-]{5,32}"}
+                  className={cn("h-11 text-base", fieldErrors.username && "border-destructive")}
+                  aria-invalid={!!fieldErrors.username}
+                  aria-describedby={fieldErrors.username ? "username-error" : undefined}
+                  value={username}
+                  onChange={(e) => setUsername(e.target.value)}
                 />
+                <RegistrationFieldError name="username" message={fieldErrors.username} />
               </div>
               {!linuxDoRegistration &&
                 publicSettings.data?.inviteRegistrationEnabled &&
@@ -244,7 +307,10 @@ export function RegisterPage() {
                       required
                       className="h-11 font-mono text-base uppercase"
                       placeholder={uiText("请输入邀请码")}
+                      aria-invalid={!!fieldErrors.inviteCode}
+                      aria-describedby={fieldErrors.inviteCode ? "inviteCode-error" : undefined}
                     />
+                    <RegistrationFieldError name="inviteCode" message={fieldErrors.inviteCode} />
                   </div>
                 )}
               <div className="space-y-2">
@@ -255,10 +321,13 @@ export function RegisterPage() {
                   id="password"
                   name="password"
                   autoComplete="new-password"
-                  minLength={8}
+                  minLength={9}
                   required
-                  className="h-11 text-base"
+                  className={cn("h-11 text-base", fieldErrors.password && "border-destructive")}
+                  aria-invalid={!!fieldErrors.password}
+                  aria-describedby={fieldErrors.password ? "password-error" : undefined}
                 />
+                <RegistrationFieldError name="password" message={fieldErrors.password} />
               </div>
               <div className="space-y-2">
                 <Label htmlFor="confirmPassword" className="text-sm font-medium">
@@ -268,9 +337,20 @@ export function RegisterPage() {
                   id="confirmPassword"
                   name="confirmPassword"
                   autoComplete="new-password"
-                  minLength={8}
+                  minLength={9}
                   required
-                  className="h-11 text-base"
+                  className={cn(
+                    "h-11 text-base",
+                    fieldErrors.confirmPassword && "border-destructive"
+                  )}
+                  aria-invalid={!!fieldErrors.confirmPassword}
+                  aria-describedby={
+                    fieldErrors.confirmPassword ? "confirmPassword-error" : undefined
+                  }
+                />
+                <RegistrationFieldError
+                  name="confirmPassword"
+                  message={fieldErrors.confirmPassword}
                 />
               </div>
               {turnstileRequired && (
@@ -313,4 +393,12 @@ export function RegisterPage() {
       </div>
     </div>
   )
+}
+
+function RegistrationFieldError({ name, message }: { name: string; message?: string }) {
+  return message ? (
+    <p id={`${name}-error`} className="text-xs leading-5 text-destructive" role="alert">
+      {uiText(message)}
+    </p>
+  ) : null
 }

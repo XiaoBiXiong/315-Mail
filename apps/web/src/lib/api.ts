@@ -1,10 +1,13 @@
 import { ApiError, errorMessage } from "./ui-errors"
+import { normalizeMailboxPush, type MailboxPushWire } from "./mailbox-push"
 import type {
   User,
   AdminUser,
   AdminOverview,
   Domain,
   Mailbox,
+  MailboxManagementState,
+  MailboxManagementUpdate,
   MailboxShare,
   MailboxSharePayload,
   MailboxShareUpdatePayload,
@@ -86,9 +89,10 @@ async function request<T>(
   const controller = new AbortController()
   const timeout = window.setTimeout(() => controller.abort(), timeoutMs || REQUEST_TIMEOUT_MS)
   const externalSignal = requestInit.signal
+  const abortRequest = () => controller.abort()
   if (externalSignal) {
-    if (externalSignal.aborted) controller.abort()
-    else externalSignal.addEventListener("abort", () => controller.abort(), { once: true })
+    if (externalSignal.aborted) abortRequest()
+    else externalSignal.addEventListener("abort", abortRequest, { once: true })
   }
   try {
     const res = await fetch(path, {
@@ -105,12 +109,13 @@ async function request<T>(
       try {
         const body = await res.json()
         message = body.error || message
-      } catch {
+      } catch (error) {
+        if (controller.signal.aborted) throw error
         // Keep the HTTP status when the error response is not JSON.
       }
       throw new ApiError(res.status, message)
     }
-    return res.json() as Promise<T>
+    return (await res.json()) as T
   } catch (error) {
     if (error instanceof DOMException && error.name === "AbortError") {
       throw new Error("请求超时，请检查后端服务是否正常")
@@ -120,6 +125,7 @@ async function request<T>(
       : new Error(error instanceof TypeError ? "网络请求失败" : errorMessage(error))
   } finally {
     window.clearTimeout(timeout)
+    externalSignal?.removeEventListener("abort", abortRequest)
   }
 }
 
@@ -145,6 +151,18 @@ export const api = {
       body: JSON.stringify({ code }),
     }),
   logout: () => request<{ ok: boolean }>("/api/auth/logout", { method: "POST" }),
+  profileOrder: () => request<{ order: string[] }>("/api/me/profile-order"),
+  saveProfileOrder: (order: string[]) =>
+    request<{ order: string[] }>("/api/me/profile-order", {
+      method: "POST",
+      body: JSON.stringify({ order }),
+    }),
+  folderOrder: () => request<{ order: string[] }>("/api/me/folder-order"),
+  saveFolderOrder: (order: string[]) =>
+    request<{ order: string[] }>("/api/me/folder-order", {
+      method: "POST",
+      body: JSON.stringify({ order }),
+    }),
   me: () => request<{ user: User }>("/api/me"),
   linuxDoIdentity: () => request<LinuxDoIdentity>("/api/me/auth/linuxdo"),
   startLinuxDoLink: (payload: { currentPassword: string; twoFactorCode?: string }) =>
@@ -259,9 +277,9 @@ export const api = {
     }),
   deleteBlockedSender: (id: string) =>
     request<{ ok: boolean }>(`/api/me/blocked-senders/${id}`, { method: "DELETE" }),
-  mailStats: (mailboxId?: string) =>
+  mailStats: (mailboxId?: string, summary = false) =>
     request<MailStats>(
-      `/api/me/stats${mailboxId ? `?mailboxId=${encodeURIComponent(mailboxId)}` : ""}`
+      `/api/me/stats?${new URLSearchParams({ ...(mailboxId ? { mailboxId } : {}), ...(summary ? { summary: "1" } : {}) })}`
     ),
   cleanupMail: (payload: {
     mailboxId: string
@@ -298,12 +316,22 @@ export const api = {
     request<{ ok: boolean }>(`/api/me/mailbox-shares/${id}/leave`, { method: "DELETE" }),
   mailboxShareAudit: (id: string) =>
     request<ListResponse<MailboxShareAuditEvent>>(`/api/me/mailbox-shares/${id}/audit`),
-  mailboxPushRequests: () =>
-    request<ListResponse<MailboxPushRequest>>("/api/me/mailbox-push-requests"),
+  mailboxPushRequests: async () => {
+    const result = await request<ListResponse<MailboxPushWire>>("/api/me/mailbox-push-requests")
+    return { ...result, items: result.items.map(normalizeMailboxPush) }
+  },
   createMailboxPush: (mailboxId: string, toUserId: string) =>
     request<MailboxPushRequest>(`/api/me/mailboxes/${mailboxId}/push-requests`, {
       method: "POST",
       body: JSON.stringify({ mailboxId, toUserId }),
+    }),
+  createConfiguredMailboxTransfer: (
+    mailboxId: string,
+    options: { toUserId: string; keepMessages: boolean; cooldownMinutes: number; note: string }
+  ) =>
+    request<MailboxPushRequest>(`/api/me/mailboxes/${mailboxId}/transfer-requests`, {
+      method: "POST",
+      body: JSON.stringify({ mailboxId, ...options }),
     }),
   acceptMailboxPush: (id: string) =>
     request<{ status: string }>(`/api/me/mailbox-push-requests/${id}/accept`, { method: "POST" }),
@@ -389,7 +417,8 @@ export const api = {
   deletePermissionGroup: (id: string) =>
     request<{ ok: boolean }>(`/api/admin/permission-groups/${id}`, { method: "DELETE" }),
   createUser: (payload: {
-    email: string
+    username?: string
+    email?: string
     displayName: string
     role: "admin" | "user"
     password: string
@@ -440,13 +469,9 @@ export const api = {
     domainId: string
     localPart: string
     displayName: string
-    quotaMb: number
     userId: string
   }) => request<Mailbox>("/api/admin/mailboxes", { method: "POST", body: JSON.stringify(payload) }),
-  updateMailbox: (
-    id: string,
-    payload: { userId: string; displayName: string; quotaMb: number; status: string }
-  ) =>
+  updateMailbox: (id: string, payload: { userId: string; displayName: string; status: string }) =>
     request<Mailbox>(`/api/admin/mailboxes/${id}`, {
       method: "POST",
       body: JSON.stringify(payload),
@@ -734,15 +759,33 @@ export const api = {
     request<DNSCheckResult>(`/api/admin/domains/${domainId}/check-dns`, { method: "POST" }),
   myMailboxes: () => request<ListResponse<Mailbox>>("/api/mail/mailboxes"),
   myOwnedMailboxes: () => request<ListResponse<Mailbox>>("/api/mail/mailboxes?owned=1"),
+  mailboxManagement: () => request<MailboxManagementState>("/api/me/mailbox-management"),
+  updateMailboxManagement: (id: string, payload: MailboxManagementUpdate) =>
+    request(`/api/me/mailboxes/${encodeURIComponent(id)}/management`, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  releaseOwnedMailbox: (id: string) =>
+    request(`/api/me/mailboxes/${encodeURIComponent(id)}/release`, { method: "POST" }),
+  restoreOwnedMailbox: (id: string) =>
+    request(`/api/me/mailboxes/${encodeURIComponent(id)}/restore`, { method: "POST" }),
   externalMailAccounts: () =>
     request<ListResponse<ExternalImapAccount>>("/api/mail/external-accounts"),
   externalFolders: (id: string) =>
     request<ListResponse<ExternalImapFolder>>(`/api/mail/external-accounts/${id}/folders`),
-  externalMessages: (id: string, folder: string, cursor = "", q = "", limit = 30) => {
+  externalMessages: (
+    id: string,
+    folder: string,
+    cursor = "",
+    q = "",
+    limit = 30,
+    signal?: AbortSignal
+  ) => {
     const params = new URLSearchParams({ folder, cursor, q })
     params.set("limit", String(limit))
     return request<ListResponse<MailMessage>>(
-      `/api/mail/external-accounts/${id}/messages?${params.toString()}`
+      `/api/mail/external-accounts/${id}/messages?${params.toString()}`,
+      { signal }
     )
   },
   externalMessage: (id: string, remoteId: string) =>
@@ -799,11 +842,18 @@ export const api = {
       `/api/mail/labels/${id}${mailboxId ? `?mailboxId=${encodeURIComponent(mailboxId)}` : ""}`,
       { method: "DELETE" }
     ),
-  messages: (folder: string, q = "", cursor = "", mailboxId?: string, limit = 30) => {
+  messages: (
+    folder: string,
+    q = "",
+    cursor = "",
+    mailboxId?: string,
+    limit = 30,
+    signal?: AbortSignal
+  ) => {
     const params = new URLSearchParams({ folder, q, cursor })
     params.set("limit", String(limit))
     if (mailboxId) params.set("mailboxId", mailboxId)
-    return request<ListResponse<MailMessage>>(`/api/mail/messages?${params.toString()}`)
+    return request<ListResponse<MailMessage>>(`/api/mail/messages?${params.toString()}`, { signal })
   },
   threads: (mailboxId?: string) =>
     request<ListResponse<MailMessage>>(
@@ -811,17 +861,24 @@ export const api = {
     ),
   messageThread: (id: string) =>
     request<ListResponse<MailMessage>>(`/api/mail/messages/${id}/thread`),
-  labelMessages: (labelId: string, q = "", cursor = "", mailboxId?: string, limit = 30) => {
+  labelMessages: (
+    labelId: string,
+    q = "",
+    cursor = "",
+    mailboxId?: string,
+    limit = 30,
+    signal?: AbortSignal
+  ) => {
     const params = new URLSearchParams({ labelId, q, cursor })
     params.set("limit", String(limit))
     if (mailboxId) params.set("mailboxId", mailboxId)
-    return request<ListResponse<MailMessage>>(`/api/mail/messages?${params.toString()}`)
+    return request<ListResponse<MailMessage>>(`/api/mail/messages?${params.toString()}`, { signal })
   },
-  starredMessages: (q = "", cursor = "", mailboxId?: string, limit = 30) => {
+  starredMessages: (q = "", cursor = "", mailboxId?: string, limit = 30, signal?: AbortSignal) => {
     const params = new URLSearchParams({ q, cursor })
     params.set("limit", String(limit))
     if (mailboxId) params.set("mailboxId", mailboxId)
-    return request<ListResponse<MailMessage>>(`/api/mail/starred?${params.toString()}`)
+    return request<ListResponse<MailMessage>>(`/api/mail/starred?${params.toString()}`, { signal })
   },
   message: (id: string, options: { markRead?: boolean } = {}) =>
     request<MailMessage>(
@@ -889,6 +946,20 @@ export const api = {
       method: "POST",
       timeoutMs: MAIL_DELIVERY_TIMEOUT_MS,
     }),
+  sendQueueState: (mailboxId?: string) =>
+    request<import("./api-types").SendQueueState>(
+      `/api/mail/send-queue/state${mailboxId ? `?mailboxId=${encodeURIComponent(mailboxId)}` : ""}`
+    ),
+  sendQueueNow: (id: string) =>
+    request<{ ok: boolean }>(`/api/mail/send-queue/${id}/send-now`, {
+      method: "POST",
+      timeoutMs: MAIL_DELIVERY_TIMEOUT_MS,
+    }),
+  undoSendQueue: (id: string) =>
+    request<{ ok: boolean; draftRestored: boolean; message?: MailMessage }>(
+      `/api/mail/send-queue/${id}/undo`,
+      { method: "POST" }
+    ),
   cancelSendQueue: (id: string) =>
     request<SendQueueItem>(`/api/mail/send-queue/${id}`, { method: "DELETE" }),
   saveDraft: (payload: DraftPayload, id?: string) =>

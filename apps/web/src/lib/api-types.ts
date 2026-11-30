@@ -53,6 +53,7 @@ export type PermissionInfo = {
   category: string
 }
 export type PermissionLimits = {
+  totalStorageMb: number
   maxAttachmentMb: number
   smtpDailyLimit: number
   smtpMinuteLimit: number
@@ -74,6 +75,7 @@ export type PermissionGroup = {
   updatedAt: string
 }
 export type User = {
+  username?: string
   id: string
   email: string
   displayName: string
@@ -100,7 +102,10 @@ export type APIToken = {
   createdAt: string
   updatedAt: string
 }
-export type AdminUser = User & { mailboxes?: string[] }
+export type AdminUser = User & {
+  mailboxes?: string[]
+  mailboxDetails?: { id: string; address: string; status?: string; createdAt: string }[]
+}
 export type AdminOverview = {
   users: number
   activeUsers: number
@@ -126,11 +131,11 @@ export type Mailbox = {
   id: string
   userId: string
   userEmail?: string
+  userUsername?: string
   domainId: string
   localPart: string
   address: string
   displayName: string
-  quotaMb: number
   status: string
   createdAt: string
   access?: "owner" | "read"
@@ -139,8 +144,32 @@ export type Mailbox = {
   shareIncludesStarred?: boolean
   shareAllowsAttachments?: boolean
 }
+export type MailboxManagementItem = {
+  id: string
+  address: string
+  note: string
+  groupName: string
+  pinned: boolean
+  sortOrder: number
+  receivingPaused: boolean
+  releasedAt?: string
+  releaseExpiresAt?: string
+}
+export type MailboxManagementUpdate = Partial<
+  Pick<MailboxManagementItem, "note" | "groupName" | "pinned" | "sortOrder" | "receivingPaused">
+>
+export type MailboxManagementState = {
+  items: MailboxManagementItem[]
+  retentionDays: number
+  serverTime: string
+}
 export type ShareUser = { id: string; email: string; displayName: string }
 export type MailboxPushRequest = {
+  keepMessages?: boolean
+  cooldownUntil?: string
+  acceptedAt?: string
+  cooldownMinutes?: number
+  note?: string
   id: string
   mailboxId: string
   mailboxAddress: string
@@ -148,7 +177,7 @@ export type MailboxPushRequest = {
   fromEmail: string
   toUserId: string
   toEmail: string
-  status: "pending" | "accepted" | "rejected" | "cancelled" | "expired"
+  status: "pending" | "cooling" | "accepted" | "rejected" | "cancelled" | "expired" | "failed"
   expiresAt: string
   createdAt: string
   version: number
@@ -286,7 +315,12 @@ export type DNSCheckResult = {
   status: string
   checks: Record<string, { ok: boolean; message: string; found?: string[] }>
 }
-export type ListResponse<T> = { items: T[]; nextCursor?: string; totalCount?: number }
+export type ListResponse<T> = {
+  items: T[]
+  nextCursor?: string
+  totalCount?: number
+  serverTime?: string
+}
 export type MailTranslation = {
   translatedText: string
   translatedHtml?: string
@@ -295,6 +329,7 @@ export type MailTranslation = {
   truncated: boolean
 }
 export type SendPayload = {
+  sendDelaySeconds?: 0 | 10
   mailboxId?: string
   to: string[]
   cc: string[]
@@ -455,14 +490,14 @@ export type BlockedSender = {
   createdAt: string
 }
 export type MailStats = {
+  totalStorageBytes: number
+  totalStorageUsedBytes: number
   totalMessages: number
   unreadMessages: number
   starredMessages: number
   attachmentCount: number
   attachmentBytes: number
   storageBytes: number
-  quotaBytes: number
-  quotaUsedPct: number
   byFolder: { folder: string; role: string; count: number; unread: number; bytes: number }[]
 }
 export type ExternalImapStorageMode = "local" | "remote"
@@ -645,6 +680,7 @@ export type PublicSettings = {
   mailboxDomains?: PublicDomain[]
 }
 export type LoginPayload = {
+  username?: string
   email?: string
   password?: string
   turnstileToken?: string
@@ -653,7 +689,8 @@ export type LoginPayload = {
 }
 export type LoginResponse = { user?: User; twoFactorRequired?: boolean; challengeToken?: string }
 export type RegisterPayload = {
-  email: string
+  username?: string
+  email?: string
   displayName: string
   password: string
   turnstileToken?: string
@@ -903,9 +940,18 @@ export type LinuxDoPendingRegistration = {
   domains: PublicDomain[]
 }
 export type LinuxDoRegistrationPayload = {
+  username?: string
   domainId: string
   localPart: string
   displayName: string
   password: string
   turnstileToken?: string
+}
+
+export type SendQueueState = {
+  queued: number
+  sending: number
+  failed: number
+  items: SendQueueItem[]
+  serverTime: string
 }

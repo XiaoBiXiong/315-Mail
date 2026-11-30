@@ -137,6 +137,7 @@ type PermissionGroup struct {
 }
 
 type PermissionLimits struct {
+	TotalStorageMB  int `json:"totalStorageMb"`
 	MaxAttachmentMB int `json:"maxAttachmentMb"`
 	SMTPDailyLimit  int `json:"smtpDailyLimit"`
 	SMTPMinuteLimit int `json:"smtpMinuteLimit"`
@@ -165,6 +166,9 @@ func defaultPermissionLimits() PermissionLimits {
 }
 
 func normalizePermissionLimits(limits PermissionLimits) (PermissionLimits, error) {
+	if limits.TotalStorageMB < 0 || limits.TotalStorageMB > 1073741824 {
+		return PermissionLimits{}, errors.New("totalStorageMb must be between 0 and 1073741824")
+	}
 	if limits.MaxAttachmentMB < 0 {
 		return PermissionLimits{}, errors.New("maxAttachmentMb cannot be negative")
 	}
@@ -213,6 +217,7 @@ func encodePermissionLimits(limits PermissionLimits) string {
 
 func mergePermissionLimits(left, right PermissionLimits) PermissionLimits {
 	return PermissionLimits{
+		TotalStorageMB:     mergeLimitValue(left.TotalStorageMB, right.TotalStorageMB),
 		MaxAttachmentMB:    mergeLimitValue(left.MaxAttachmentMB, right.MaxAttachmentMB),
 		SMTPDailyLimit:     mergeLimitValue(left.SMTPDailyLimit, right.SMTPDailyLimit),
 		SMTPMinuteLimit:    mergeLimitValue(left.SMTPMinuteLimit, right.SMTPMinuteLimit),
@@ -243,6 +248,7 @@ func minimalLimits() PermissionLimits {
 	// zero value would make the merged limit permanently unlimited without
 	// raising an error. TestMinimalLimitsHasNoZeroField guards this.
 	return PermissionLimits{
+		TotalStorageMB:     1,
 		MaxAttachmentMB:    1,
 		SMTPDailyLimit:     1,
 		SMTPMinuteLimit:    1,
@@ -260,7 +266,8 @@ func actorCanGrantLimits(actor *User, limits PermissionLimits) bool {
 	if actor.Role == "admin" {
 		return true
 	}
-	return canGrantLimitValue(actor.Limits.MaxAttachmentMB, limits.MaxAttachmentMB) &&
+	return canGrantLimitValue(actor.Limits.TotalStorageMB, limits.TotalStorageMB) &&
+		canGrantLimitValue(actor.Limits.MaxAttachmentMB, limits.MaxAttachmentMB) &&
 		canGrantLimitValue(actor.Limits.SMTPDailyLimit, limits.SMTPDailyLimit) &&
 		canGrantLimitValue(actor.Limits.SMTPMinuteLimit, limits.SMTPMinuteLimit) &&
 		canGrantLimitValue(actor.Limits.IMAPMinuteLimit, limits.IMAPMinuteLimit) &&
@@ -645,6 +652,9 @@ func (a *App) cleanupLegacyDefaultPermissionGroups(ctx context.Context) error {
 func (a *App) attachUserAuthorization(ctx context.Context, u *User) error {
 	if u == nil {
 		return nil
+	}
+	if err := a.attachAccountIdentity(ctx, u); err != nil {
+		return err
 	}
 	authorization, err := a.authorizationForUser(ctx, u.ID, u.Role)
 	if err != nil {

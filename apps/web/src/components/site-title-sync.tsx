@@ -5,7 +5,7 @@ import { api } from "@/lib/api"
 export function SiteTitleSync() {
   const settings = useQuery({ queryKey: ["public-settings"], queryFn: api.publicSettings })
   React.useEffect(() => {
-    document.title = settings.data?.siteTitle || "LanQin Email"
+    document.title = settings.data?.siteTitle || "315Mail"
   }, [settings.data?.siteTitle])
   return null
 }

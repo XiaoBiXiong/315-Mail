@@ -2,7 +2,7 @@
 # 优化的生产环境 Dockerfile - 更小的镜像体积
 
 # ============ 阶段 1: API 构建 ============
-FROM golang:1.27.3-alpine AS api-build
+FROM golang:1.27.4-alpine AS api-build
 
 # 安装构建依赖
 RUN apk add --no-cache git ca-certificates tzdata
@@ -115,6 +115,7 @@ COPY deploy/postfix/main.cf /etc/postfix/main.cf
 COPY deploy/postfix/master.cf /etc/postfix/master.cf
 COPY deploy/postfix/sqlite-*.cf /etc/postfix/
 COPY deploy/postfix/configure-db.sh /usr/local/bin/lanqin-postfix-configure-db
+COPY deploy/postfix/configure-receiving.sh /usr/local/bin/lanqin-postfix-configure-receiving
 
 COPY deploy/dovecot/dovecot.conf /etc/dovecot/dovecot.conf
 COPY deploy/dovecot/dovecot-sql.conf.ext /etc/dovecot/dovecot-sql.conf.ext
@@ -127,6 +128,7 @@ COPY deploy/rspamd/sync-dkim.sh /usr/local/bin/lanqin-rspamd-sync-dkim
 RUN chmod +x /entrypoint.sh \
     /usr/local/bin/lanqin-rspamd-sync-dkim \
     /usr/local/bin/lanqin-postfix-configure-db \
+    /usr/local/bin/lanqin-postfix-configure-receiving \
     /usr/local/bin/lanqin-dovecot-configure-db && \
     mkdir -p /run/nginx /run/rspamd /var/mail/vhosts /data /var/lib/rspamd/dkim && \
     chown -R lanqin:lanqin /data /var/mail/vhosts /var/lib/rspamd/dkim

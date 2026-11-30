@@ -6,7 +6,16 @@ import {
   useLanguage as useUiLanguage,
 } from "@/lib/language"
 import { errorMessage } from "@/lib/ui-errors"
+import { notificationKind } from "@/lib/mailbox-notifications"
+import { TransferHistory, SharingHistory } from "@/components/mailbox-history"
 import { LanguageSelector } from "@/components/language-selector"
+import { MailFolderSortDialog } from "@/components/mail-folder-sort"
+import { useProfileMenuOrder } from "@/lib/profile-menu-order"
+import { applyMailFolderOrder, mergeMailFolderOrder } from "@/lib/mail-folder-order"
+import { OwnedMailboxList } from "@/components/owned-mailbox-list"
+import { MailboxCreateForm } from "@/components/mailbox-create-form"
+import "@/styles/mailbox-workspace.css"
+import { MailboxTransferForm } from "@/components/mailbox-transfer-form"
 import { MailStatistics } from "@/components/mail-statistics"
 
 import * as React from "react"
@@ -15,14 +24,12 @@ import type { ImperativePanelHandle } from "react-resizable-panels"
 import { useNavigate, useSearchParams } from "react-router-dom"
 import {
   ArrowLeft,
+  ArrowUpDown,
   BarChart3,
   Ban,
   Bell,
-  CalendarClock,
-  Clock3,
   Contact,
   Copy,
-  History,
   Info,
   KeyRound,
   Laptop,
@@ -45,10 +52,8 @@ import {
   Sun,
   Trash2,
   UserPlus,
-  Users,
   X,
 } from "lucide-react"
-import { QRCodeSVG } from "qrcode.react"
 import {
   api,
   APIToken,
@@ -147,11 +152,16 @@ import {
 } from "@/components/mail-rule-utils"
 import { useToast } from "@/hooks/use-toast"
 
+const QRCodeSVG = React.lazy(() =>
+  import("qrcode.react").then((module) => ({ default: module.QRCodeSVG }))
+)
+
 type Tab =
   | "profile"
   | "apiTokens"
   | "mailboxes"
   | "sharing"
+  | "transfers"
   | "clients"
   | "signatures"
   | "contacts"
@@ -168,22 +178,30 @@ type PendingConfirm = {
 }
 const tabs: Record<Tab, { label: string; icon: React.ReactNode }> = {
   profile: { label: "账户资料", icon: <Settings className="h-4 w-4" /> },
-  apiTokens: { label: "API Token", icon: <KeyRound className="h-4 w-4" /> },
   mailboxes: { label: "邮箱管理", icon: <Mail className="h-4 w-4" /> },
+  transfers: { label: "邮箱转让", icon: <UserPlus className="h-4 w-4" /> },
   sharing: { label: "邮箱共享", icon: <Share2 className="h-4 w-4" /> },
-  clients: { label: "第三方客户端", icon: <Laptop className="h-4 w-4" /> },
-  signatures: { label: "签名管理", icon: <KeyRound className="h-4 w-4" /> },
   contacts: { label: "联系人管理", icon: <Contact className="h-4 w-4" /> },
-  cleanup: { label: "邮件清理", icon: <Trash2 className="h-4 w-4" /> },
+  signatures: { label: "签名管理", icon: <KeyRound className="h-4 w-4" /> },
   rules: { label: "收件规则", icon: <SlidersHorizontal className="h-4 w-4" /> },
-  blocked: { label: "被拦截邮件", icon: <Ban className="h-4 w-4" /> },
+  blocked: { label: "拦截邮件", icon: <Ban className="h-4 w-4" /> },
+  cleanup: { label: "邮件清理", icon: <Trash2 className="h-4 w-4" /> },
   stats: { label: "数据统计", icon: <BarChart3 className="h-4 w-4" /> },
+  clients: { label: "第三方客户端", icon: <Laptop className="h-4 w-4" /> },
+  apiTokens: { label: "开发者服务端", icon: <KeyRound className="h-4 w-4" /> },
 }
 const tabKeys = Object.keys(tabs) as Tab[]
+const mailboxTabs: Tab[] = ["mailboxes", "contacts", "transfers", "sharing"]
+const mailboxTabLabels: Partial<Record<Tab, string>> = {
+  mailboxes: "我的邮箱",
+  contacts: "联系方式",
+  sharing: "邮箱共享",
+  transfers: "邮箱转让",
+}
 export function ProfilePage() {
   useUiLanguage()
 
-  const me = useMe()
+  const me = useMe({ refetchInterval: 30_000 })
   const qc = useQueryClient()
   const navigate = useNavigate()
   const [params, setParams] = useSearchParams()
@@ -198,6 +216,7 @@ export function ProfilePage() {
   const [darkMode, setDarkMode] = React.useState(getInitialTheme)
   const [displayMode, setDisplayMode] = useDisplayMode()
   const [blockedMailboxId, setBlockedMailboxId] = React.useState("all")
+  const [transferMailboxId, setTransferMailboxId] = React.useState("")
   const [ruleDialogOpen, setRuleDialogOpen] = React.useState(false)
   const [mobileSidebarOpen, setMobileSidebarOpen] = React.useState(false)
   const [externalRunAccountId, setExternalRunAccountId] = React.useState("")
@@ -206,6 +225,10 @@ export function ProfilePage() {
 
   const rawTab = params.get("tab") as Tab | null
   const user = me.data?.user
+  const menuOrder = useProfileMenuOrder(user?.id || "")
+  const [menuSortOpen, setMenuSortOpen] = React.useState(false)
+  const [draggingMenu, setDraggingMenu] = React.useState<Tab | "">("")
+  const [menuDropTarget, setMenuDropTarget] = React.useState<Tab | "">("")
   const canAccessMail = hasPermission(user, "mail.access")
   const canReadMail = hasPermission(user, "mail.messages.read")
   const canOrganizeMail = hasPermission(user, "mail.messages.organize")
@@ -220,6 +243,7 @@ export function ProfilePage() {
     if (key === "profile") return true
     if (key === "apiTokens") return true
     if (key === "mailboxes") return canAccessMail || canApplyMailbox
+    if (key === "transfers") return canAccessMail
     if (key === "sharing") return canAccessMail && canReadMail
     if (key === "clients") return canAccessMail
     if (key === "signatures") return canManageSignatures
@@ -231,6 +255,19 @@ export function ProfilePage() {
     return false
   })
   const tab: Tab = rawTab && visibleTabKeys.includes(rawTab) ? rawTab : "profile"
+  const inMailboxManagement = mailboxTabs.includes(tab)
+  const availableMailboxTabs = mailboxTabs.filter((key) => visibleTabKeys.includes(key))
+  const defaultSidebarTabKeys = visibleTabKeys.filter(
+    (key) => !mailboxTabs.includes(key) || key === availableMailboxTabs[0]
+  )
+  const menuKey = (key: Tab) => (mailboxTabs.includes(key) ? "mailboxes" : key)
+  const sidebarTabKeys = applyMailFolderOrder(defaultSidebarTabKeys, menuOrder.order, menuKey)
+  const sortItem = (key: Tab) => ({
+    key: menuKey(key),
+    label: uiText(mailboxTabs.includes(key) ? "邮箱管理" : tabs[key].label),
+    icon: mailboxTabs.includes(key) ? <Mail className="h-4 w-4" /> : tabs[key].icon,
+  })
+  const pageTitle = inMailboxManagement ? "邮箱管理" : tabs[tab].label
   const mailboxes = useQuery({
     queryKey: ["mailboxes", "owned"],
     queryFn: api.myOwnedMailboxes,
@@ -239,35 +276,43 @@ export function ProfilePage() {
   const mailboxApplyOptions = useQuery({
     queryKey: ["mailbox-apply-options"],
     queryFn: api.mailboxApplyOptions,
-    enabled: canApplyMailbox,
+    enabled: canApplyMailbox && tab === "mailboxes",
   })
   const publicSettings = useQuery({ queryKey: ["public-settings"], queryFn: api.publicSettings })
-  const apiTokens = useQuery({ queryKey: ["api-tokens"], queryFn: api.apiTokens })
+  const apiTokens = useQuery({
+    queryKey: ["api-tokens"],
+    queryFn: api.apiTokens,
+    enabled: tab === "apiTokens",
+  })
   const contacts = useQuery({
     queryKey: ["contacts"],
     queryFn: api.contacts,
-    enabled: canManageContacts,
+    enabled: canManageContacts && tab === "contacts",
   })
   const signatures = useQuery({
     queryKey: ["signatures"],
     queryFn: api.signatures,
-    enabled: canManageSignatures,
+    enabled: canManageSignatures && tab === "signatures",
   })
-  const rules = useQuery({ queryKey: ["rules"], queryFn: api.rules, enabled: canManageRules })
+  const rules = useQuery({
+    queryKey: ["rules"],
+    queryFn: api.rules,
+    enabled: canManageRules && tab === "rules",
+  })
   const telegramSettings = useQuery({
     queryKey: ["telegram-settings"],
     queryFn: api.telegramSettings,
-    enabled: canManageRules,
+    enabled: canManageRules && tab === "rules",
   })
   const forwardAddresses = useQuery({
     queryKey: ["forward-addresses"],
     queryFn: api.forwardAddresses,
-    enabled: canManageRules,
+    enabled: canManageRules && tab === "rules",
   })
   const blocked = useQuery({
     queryKey: ["blocked-senders"],
     queryFn: api.blockedSenders,
-    enabled: canManageBlocked,
+    enabled: canManageBlocked && tab === "blocked",
   })
   const selectedMailbox = React.useMemo(
     () => mailboxes.data?.items.find((m) => m.id === mailboxId),
@@ -278,7 +323,7 @@ export function ProfilePage() {
   const externalImapAccounts = useQuery({
     queryKey: ["external-imap-accounts", activeMailboxId],
     queryFn: () => api.externalImapAccounts(activeMailboxId),
-    enabled: !!activeMailboxId && canAccessMail && externalImapEnabled,
+    enabled: !!activeMailboxId && canAccessMail && externalImapEnabled && tab === "mailboxes",
   })
   React.useEffect(() => {
     if (!externalRunAccountId) return
@@ -309,12 +354,21 @@ export function ProfilePage() {
   const ruleLabels = useQuery({
     queryKey: ["labels", "rules", activeMailboxId],
     queryFn: () => api.labels(activeMailboxId),
-    enabled: !!activeMailboxId && canManageRules && (canReadMail || canManageLabels),
+    enabled:
+      !!activeMailboxId && tab === "rules" && canManageRules && (canReadMail || canManageLabels),
   })
   const stats = useQuery({
     queryKey: ["mail-stats", activeMailboxId],
     queryFn: () => api.mailStats(activeMailboxId),
-    enabled: !!activeMailboxId && canViewStats,
+    enabled: !!activeMailboxId && canViewStats && (tab === "stats" || tab === "cleanup"),
+    refetchInterval: 15_000,
+  })
+
+  const accountStats = useQuery({
+    queryKey: ["mail-stats", "account"],
+    queryFn: () => api.mailStats(undefined, true),
+    enabled: canViewStats && tab === "profile",
+    refetchInterval: 30_000,
   })
 
   const profile = useMutation({
@@ -746,12 +800,23 @@ export function ProfilePage() {
       setSidebarCollapsed(true)
     }
   }
-  if (me.isLoading)
-    return (
-      <div className="grid h-svh place-items-center text-muted-foreground">
-        {uiText("加载中...")}
-      </div>
-    )
+  async function dropMenu(event: React.DragEvent, key: Tab) {
+    event.preventDefault()
+    const dragged = draggingMenu
+    setDraggingMenu("")
+    setMenuDropTarget("")
+    if (!dragged || dragged === key || !menuOrder.ready || menuOrder.pending) return
+    const next = [...sidebarTabKeys]
+    const from = next.indexOf(dragged),
+      to = next.indexOf(key)
+    if (from < 0 || to < 0) return
+    next.splice(from, 1)
+    next.splice(to, 0, dragged)
+    if (!(await menuOrder.save(mergeMailFolderOrder(menuOrder.order, next.map(menuKey))))) {
+      toast({ title: uiText("排序保存失败，请重试"), variant: "destructive" })
+    }
+  }
+  if (me.isLoading) return <div aria-busy="true" className="h-svh bg-background" />
   if (me.isError || !user)
     return (
       <div className="grid h-svh place-items-center text-muted-foreground">
@@ -764,8 +829,8 @@ export function ProfilePage() {
       <SidebarHeader className={cn("border-b py-4", sidebarCollapsed ? "px-2" : "px-4")}>
         <AccountHeader
           collapsed={sidebarCollapsed}
-          name={user.displayName || selectedMailbox?.address || "LanQin"}
-          email={user.email || selectedMailbox?.address}
+          name={user.displayName || selectedMailbox?.address || "315Mail"}
+          email={user.username || user.email || selectedMailbox?.address}
           darkMode={darkMode}
           onToggleTheme={() => setDarkMode((v) => !v)}
           onBack={() => navigate("/")}
@@ -773,18 +838,76 @@ export function ProfilePage() {
       </SidebarHeader>
       <SidebarContent>
         <SidebarGroup>
-          {!sidebarCollapsed && <SidebarGroupLabel>{uiText("个人中心")}</SidebarGroupLabel>}
+          {!sidebarCollapsed && (
+            <div className="flex items-center justify-between px-2 py-1.5">
+              <SidebarGroupLabel className="m-0 p-0">{uiText("个人中心")}</SidebarGroupLabel>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                className="h-7 w-7"
+                aria-label={uiText("个人中心排序")}
+                title={uiText("个人中心排序")}
+                disabled={!menuOrder.ready || menuOrder.pending}
+                onClick={() => {
+                  setMobileSidebarOpen(false)
+                  setMenuSortOpen(true)
+                }}
+              >
+                <ArrowUpDown className="h-3.5 w-3.5" />
+              </Button>
+            </div>
+          )}
+          {menuOrder.failed && !sidebarCollapsed && (
+            <Button variant="ghost" size="sm" onClick={() => void menuOrder.retry()}>
+              {uiText("排序加载失败，点击重试")}
+            </Button>
+          )}
           <SidebarGroupContent>
             <SidebarMenu>
-              {visibleTabKeys.map((key) => (
-                <SidebarMenuItem key={key}>
+              {sidebarTabKeys.map((key) => (
+                <SidebarMenuItem
+                  key={key}
+                  data-profile-menu-key={menuKey(key)}
+                  draggable={!sidebarCollapsed && menuOrder.ready && !menuOrder.pending}
+                  onDragStart={(event) => {
+                    if (sidebarCollapsed || !menuOrder.ready || menuOrder.pending) {
+                      event.preventDefault()
+                      return
+                    }
+                    event.dataTransfer.effectAllowed = "move"
+                    event.dataTransfer.setData("text/plain", menuKey(key))
+                    setDraggingMenu(key)
+                  }}
+                  onDragOver={(event) => {
+                    if (draggingMenu && draggingMenu !== key) {
+                      event.preventDefault()
+                      event.dataTransfer.dropEffect = "move"
+                      setMenuDropTarget(key)
+                    }
+                  }}
+                  onDrop={(event) => void dropMenu(event, key)}
+                  onDragEnd={() => {
+                    setDraggingMenu("")
+                    setMenuDropTarget("")
+                  }}
+                  className={cn(
+                    menuDropTarget === key && "rounded-md bg-accent ring-1 ring-inset ring-border"
+                  )}
+                >
                   <SidebarMenuButton
-                    isActive={tab === key}
+                    isActive={
+                      tab === key || (inMailboxManagement && key === availableMailboxTabs[0])
+                    }
                     className={cn(sidebarCollapsed && "justify-center px-0")}
                     onClick={() => setTab(key)}
                   >
-                    {tabs[key].icon}
-                    {!sidebarCollapsed && <span>{uiText(tabs[key].label)}</span>}
+                    {mailboxTabs.includes(key) ? <Mail className="h-4 w-4" /> : tabs[key].icon}
+                    {!sidebarCollapsed && (
+                      <span>
+                        {uiText(mailboxTabs.includes(key) ? "邮箱管理" : tabs[key].label)}
+                      </span>
+                    )}
                   </SidebarMenuButton>
                 </SidebarMenuItem>
               ))}
@@ -849,7 +972,7 @@ export function ProfilePage() {
                   <div className="h-svh">{sidebarContent}</div>
                 </SheetContent>
               </Sheet>
-              <div className="min-w-0 flex-1 text-sm font-semibold">{uiText(tabs[tab].label)}</div>
+              <div className="min-w-0 flex-1 text-sm font-semibold">{uiText(pageTitle)}</div>
               <Button
                 type="button"
                 variant="ghost"
@@ -860,8 +983,16 @@ export function ProfilePage() {
                 <ArrowLeft className="h-4 w-4" />
               </Button>
             </header>
+            {inMailboxManagement && renderMailboxNavigation()}
             <ScrollArea className="min-h-0 min-w-0 flex-1 [&>[data-radix-scroll-area-viewport]>div]:!block">
-              <main className="w-full min-w-0 max-w-full overflow-x-hidden p-4">{renderTab()}</main>
+              <main
+                className={cn(
+                  "w-full min-w-0 max-w-full overflow-x-hidden p-3",
+                  inMailboxManagement && "mailbox-workspace"
+                )}
+              >
+                {renderTab()}
+              </main>
             </ScrollArea>
           </div>
         ) : (
@@ -881,26 +1012,96 @@ export function ProfilePage() {
             <ResizableHandle withHandle />
             <ResizablePanel defaultSize={85} minSize={60}>
               <section className="flex h-full min-h-0 flex-col">
-                <header className="flex h-16 shrink-0 items-center justify-between gap-3 border-b px-5">
-                  <div className="text-sm font-semibold">{uiText(tabs[tab].label)}</div>
+                <header
+                  className={cn(
+                    "flex shrink-0 items-center justify-between gap-3 px-6",
+                    inMailboxManagement ? "h-14" : "h-16 border-b"
+                  )}
+                >
+                  <div className={cn("font-semibold", inMailboxManagement ? "text-xl" : "text-sm")}>
+                    {uiText(pageTitle)}
+                  </div>
                 </header>
+                {inMailboxManagement && renderMailboxNavigation()}
                 <ScrollArea className="min-h-0 flex-1">
-                  <main className="mx-auto w-full max-w-6xl p-6">{renderTab()}</main>
+                  <main
+                    className={cn(
+                      "mx-auto w-full p-6",
+                      inMailboxManagement ? "mailbox-workspace max-w-[944px]" : "max-w-6xl",
+                      tab === "contacts" && "max-w-[1072px]"
+                    )}
+                  >
+                    {renderTab()}
+                  </main>
                 </ScrollArea>
               </section>
             </ResizablePanel>
           </ResizablePanelGroup>
         )}
       </SidebarProvider>
+      {menuSortOpen && (
+        <MailFolderSortDialog
+          title={uiText("个人中心排序")}
+          items={sidebarTabKeys.map(sortItem)}
+          defaultItems={defaultSidebarTabKeys.map(sortItem)}
+          onClose={() => setMenuSortOpen(false)}
+          onSave={(keys) =>
+            menuOrder.save(keys.length ? mergeMailFolderOrder(menuOrder.order, keys) : [])
+          }
+        />
+      )}
     </div>
   )
+  function renderMailboxNavigation() {
+    return (
+      <nav
+        aria-label={uiText("邮箱管理")}
+        className="mailbox-navigation flex shrink-0 gap-1 overflow-x-auto border-b px-3 sm:px-6"
+      >
+        {availableMailboxTabs.map((key) => (
+          <Button
+            key={key}
+            type="button"
+            variant="ghost"
+            aria-current={tab === key ? "page" : undefined}
+            className={cn(
+              "h-10 shrink-0 rounded-none border-b-2 border-transparent px-2 text-[13px] font-medium shadow-none sm:px-4 sm:text-[15px]",
+              tab === key ? "border-foreground text-foreground" : "text-muted-foreground"
+            )}
+            onClick={() => setTab(key)}
+          >
+            {uiText(mailboxTabLabels[key] || tabs[key].label)}
+          </Button>
+        ))}
+      </nav>
+    )
+  }
   function renderTab() {
+    return renderTabContent()
+  }
+  function renderTabContent() {
+    if (tab === "transfers")
+      return (
+        <div className="space-y-6">
+          {canReadMail && (
+            <MailboxTransferForm
+              mailboxes={mailboxes.data?.items || []}
+              initialMailboxId={transferMailboxId}
+            />
+          )}
+          <MailboxNotifications kind="transfer" />
+          <MailboxPushRequests />
+        </div>
+      )
     if (tab === "mailboxes")
       return (
         <MailboxManagement
           mailboxes={canAccessMail ? mailboxes.data?.items || [] : []}
           applyOptions={mailboxApplyOptions.data}
           applyPending={applyMailbox.isPending}
+          loading={mailboxes.isPending}
+          loadError={mailboxes.isError ? errorMessage(mailboxes.error) : ""}
+          onReload={() => void mailboxes.refetch()}
           mailboxQuota={
             user
               ? {
@@ -912,7 +1113,13 @@ export function ProfilePage() {
                 }
               : undefined
           }
+          onTransfer={(id) => {
+            setTransferMailboxId(id)
+            setTab("transfers")
+          }}
+          canTransfer={canAccessMail && canReadMail}
           selectedMailboxId={mailboxId}
+          canManage={canAccessMail}
           externalImapEnabled={externalImapEnabled}
           externalAccounts={externalImapAccounts.data?.items || []}
           externalPending={
@@ -998,7 +1205,7 @@ export function ProfilePage() {
           items={contacts.data?.items || []}
           loading={contacts.isLoading}
           pending={createContact.isPending}
-          onCreate={(form) => createContact.mutate(form)}
+          onCreate={(form) => createContact.mutateAsync(form).then(() => undefined)}
           onDelete={(id) => deleteContact.mutate(id)}
           onCopy={copy}
         />
@@ -1072,7 +1279,7 @@ export function ProfilePage() {
         profile={profile}
         password={password}
         passwordFormRef={passwordFormRef}
-        stats={canViewStats ? stats.data : undefined}
+        stats={canViewStats ? accountStats.data : undefined}
         showStats={canViewStats}
         displayMode={displayMode}
         onDisplayModeChange={setDisplayMode}
@@ -1103,6 +1310,7 @@ function ProfileOverview({
 }: {
   user: {
     email: string
+    username?: string
     displayName: string
     role: string
     disabled: boolean
@@ -1137,7 +1345,8 @@ function ProfileOverview({
           <CardTitle>{uiText("账号配额")}</CardTitle>
         </CardHeader>
         <CardContent>
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-3">
+            <LimitBadge label={uiText("总容量")} value={user.limits?.totalStorageMb} unit="MB" />
             <LimitBadge label={uiText("附件上限")} value={user.limits?.maxAttachmentMb} unit="MB" />
             <LimitBadge label={uiText("SMTP 每日")} value={user.limits?.smtpDailyLimit} unit="人" />
             <LimitBadge
@@ -1159,7 +1368,7 @@ function ProfileOverview({
         </CardContent>
       </Card>
 
-      {showStats && <StatsSummary stats={stats} />}
+      {showStats && <StatsSummary stats={stats} accountOverview />}
 
       <Card>
         <CardHeader>
@@ -1175,9 +1384,14 @@ function ProfileOverview({
           >
             <div className="grid gap-4 md:grid-cols-2">
               <Field label={uiText("用户名")}>
-                <Input value={user.email} readOnly />
+                <Input
+                  value={user.username || user.email}
+                  aria-label={uiText("用户名")}
+                  disabled
+                  className="bg-muted/50 text-muted-foreground disabled:opacity-100"
+                />
               </Field>
-              <Field label={uiText("显示名称")}>
+              <Field label={uiText("昵称")}>
                 <Input name="displayName" defaultValue={user.displayName} required />
               </Field>
             </div>
@@ -1252,9 +1466,11 @@ function ProfileOverview({
           </div>
 
           {!user.twoFactorEnabled && !setupTwoFactor.data && (
-            <Button onClick={() => setupTwoFactor.mutate()} disabled={setupTwoFactor.isPending}>
-              {setupTwoFactor.isPending ? uiText("生成中...") : uiText("启用双因素认证")}
-            </Button>
+            <div className="flex justify-end">
+              <Button onClick={() => setupTwoFactor.mutate()} disabled={setupTwoFactor.isPending}>
+                {setupTwoFactor.isPending ? uiText("生成中...") : uiText("启动认证")}
+              </Button>
+            </div>
           )}
 
           {!user.twoFactorEnabled && setupTwoFactor.data && (
@@ -1268,7 +1484,11 @@ function ProfileOverview({
             >
               <div className="grid gap-4 lg:grid-cols-[220px_minmax(0,1fr)]">
                 <div className="flex justify-center rounded-lg border bg-white p-4">
-                  <QRCodeSVG value={setupTwoFactor.data.otpauthUrl} size={184} level="M" />
+                  <React.Suspense
+                    fallback={<div className="h-[184px] w-[184px]" aria-busy="true" />}
+                  >
+                    <QRCodeSVG value={setupTwoFactor.data.otpauthUrl} size={184} level="M" />
+                  </React.Suspense>
                 </div>
                 <div className="space-y-4">
                   <Field label={uiText("密钥")}>
@@ -1370,10 +1590,10 @@ function ProfileOverview({
             </Field>
             <div className="grid gap-4 md:grid-cols-2">
               <Field label={uiText("新密码")}>
-                <PasswordInput name="newPassword" minLength={8} required />
+                <PasswordInput name="newPassword" minLength={9} required />
               </Field>
               <Field label={uiText("确认新密码")}>
-                <PasswordInput name="confirmPassword" minLength={8} required />
+                <PasswordInput name="confirmPassword" minLength={9} required />
               </Field>
             </div>
             <div className="flex justify-end">
@@ -1424,7 +1644,7 @@ function LinuxDoAuthSection({ twoFactorEnabled }: { twoFactorEnabled: boolean })
         <CardTitle>Linux.do SSO</CardTitle>
       </CardHeader>
       <CardContent className="space-y-5">
-        <div className="flex flex-col gap-3 rounded-lg border p-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex items-center justify-between gap-3 rounded-lg border p-3">
           <div className="min-w-0">
             <div className="flex items-center gap-2 text-sm font-medium">
               <Link2 className="h-4 w-4" />
@@ -1436,8 +1656,8 @@ function LinuxDoAuthSection({ twoFactorEnabled }: { twoFactorEnabled: boolean })
               </div>
             )}
           </div>
-          <Badge variant={linked ? "default" : "secondary"}>
-            {identity.isLoading ? uiText("加载中") : linked ? uiText("已绑定") : uiText("未绑定")}
+          <Badge className="w-fit shrink-0" variant={linked ? "default" : "secondary"}>
+            {identity.isLoading ? null : linked ? uiText("已绑") : uiText("未绑")}
           </Badge>
         </div>
         <form
@@ -1509,8 +1729,12 @@ function MailboxManagement({
   mailboxes,
   applyOptions,
   applyPending,
+  loading,
+  loadError,
+  onReload,
   mailboxQuota,
   selectedMailboxId,
+  canManage,
   externalImapEnabled,
   externalAccounts,
   externalPending,
@@ -1521,6 +1745,8 @@ function MailboxManagement({
   externalSyncRuns,
   onSelectExternalRunAccount,
   onSelect,
+  onTransfer,
+  canTransfer,
   onCopy,
   onOpen,
   onApply,
@@ -1535,8 +1761,12 @@ function MailboxManagement({
   mailboxes: Mailbox[]
   applyOptions?: MailboxApplyOptions
   applyPending: boolean
+  loading: boolean
+  loadError: string
+  onReload: () => void
   mailboxQuota?: { used: number; limit: number }
   selectedMailboxId: string
+  canManage: boolean
   externalImapEnabled: boolean
   externalAccounts: ExternalImapAccount[]
   externalPending: boolean
@@ -1546,6 +1776,8 @@ function MailboxManagement({
   externalRunFolders: ExternalImapFolder[]
   externalSyncRuns: ExternalImapSyncRun[]
   onSelectExternalRunAccount: (id: string) => void
+  onTransfer: (id: string) => void
+  canTransfer: boolean
   onSelect: (id: string) => void
   onCopy: (text: string) => void
   onOpen: (id: string) => void
@@ -1562,78 +1794,27 @@ function MailboxManagement({
   onSyncExternalFolder: (id: string, folder: string) => void
 }) {
   useUiLanguage()
-  const queryClient = useQueryClient()
-
-  const push = useMutation({
-    mutationFn: async (mailbox: Mailbox) => {
-      const email = window.prompt(uiText("请输入接收方站内用户邮箱"))?.trim()
-      if (!email) return
-      const result = await api.shareUsers(email)
-      const target = result.items.find((item) => item.email.toLowerCase() === email.toLowerCase())
-      if (!target) throw new Error(uiText("未找到可用的站内用户"))
-      return api.createMailboxPush(mailbox.id, target.id)
-    },
-    onSuccess: () => void queryClient.invalidateQueries({ queryKey: ["mailbox-push-requests"] }),
-  })
-
   const canApply = !!applyOptions?.enabled && (applyOptions.domains || []).length > 0
   const selectedMailbox = mailboxes.find((item) => item.id === selectedMailboxId)
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-end gap-3">
-        {mailboxQuota && (
-          <Badge variant="secondary" className="font-normal">
-            {uiText("邮箱额度{0}{1}", [
-              " ",
-              mailboxQuota.limit > 0
-                ? `${mailboxQuota.used} / ${mailboxQuota.limit}`
-                : uiText("{0} / 不限", [mailboxQuota.used]),
-            ])}
-          </Badge>
-        )}
-        {canApply && (
-          <ApplyMailboxDialog options={applyOptions} pending={applyPending} onApply={onApply} />
-        )}
-      </div>
-      <MailboxPushRequests />
-      <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-        {mailboxes.map((m) => (
-          <Card key={m.id} className={cn(selectedMailboxId === m.id && "border-primary")}>
-            <CardHeader>
-              <div className="flex items-start justify-between gap-3">
-                <div className="min-w-0">
-                  <CardTitle className="truncate text-base">{m.address}</CardTitle>
-                </div>
-                {selectedMailboxId === m.id && <Badge>{uiText("当前")}</Badge>}
-              </div>
-            </CardHeader>
-            <CardContent className="flex flex-wrap gap-2">
-              <Button variant="outline" size="sm" onClick={() => onSelect(m.id)}>
-                {uiText("设为当前")}
-              </Button>
-              <Button variant="outline" size="sm" onClick={() => onCopy(m.address)}>
-                <Copy className="h-4 w-4" />
-                {uiText("复制")}
-              </Button>
-              <Button size="sm" onClick={() => onOpen(m.id)}>
-                {uiText("进入邮箱")}
-              </Button>
-              <Button
-                size="sm"
-                variant="outline"
-                onClick={() => push.mutate(m)}
-                disabled={push.isPending}
-              >
-                <UserPlus className="h-4 w-4" />
-                {uiText("PUSH")}
-              </Button>
-            </CardContent>
-          </Card>
-        ))}
-        {mailboxes.length === 0 && (
-          <EmptyState text={canApply ? "暂无邮箱账号，点击申请邮箱创建" : "暂无邮箱账号"} />
-        )}
-      </div>
+      {canApply && (
+        <MailboxCreateForm options={applyOptions} pending={applyPending} onApply={onApply} />
+      )}
+      <OwnedMailboxList
+        mailboxes={mailboxes}
+        loading={loading}
+        loadError={loadError}
+        onReload={onReload}
+        mailboxQuota={mailboxQuota}
+        selectedMailboxId={selectedMailboxId}
+        canManage={canManage}
+        canTransfer={canTransfer}
+        onSelect={onSelect}
+        onTransfer={onTransfer}
+        onCopy={onCopy}
+        onOpen={onOpen}
+      />
       {externalImapEnabled && (
         <Card>
           <CardHeader>
@@ -1803,9 +1984,74 @@ function MailboxManagement({
   )
 }
 
-function MailboxPushRequests() {
+function MailboxNotifications({ kind }: { kind: "transfer" | "sharing" }) {
+  useUiLanguage()
   const qc = useQueryClient()
-  const query = useQuery({ queryKey: ["mailbox-push-requests"], queryFn: api.mailboxPushRequests })
+  const { toast } = useToast()
+  const query = useQuery({
+    queryKey: ["notifications"],
+    queryFn: api.notifications,
+    refetchInterval: 30_000,
+  })
+  const read = useMutation({
+    mutationFn: api.readNotification,
+    onSuccess: (_, id) => {
+      qc.setQueryData<{ items: UserNotification[] }>(["notifications"], (current) =>
+        current ? { ...current, items: current.items.filter((item) => item.id !== id) } : current
+      )
+      void qc.invalidateQueries({ queryKey: ["notifications"] })
+    },
+    onError: (error) => toast({ title: uiText("操作失败"), description: errorMessage(error) }),
+  })
+  const items = (query.data?.items || []).filter(
+    (item) => !item.readAt && notificationKind(item.type) === kind
+  )
+  if (!items.length) return null
+  return (
+    <section className="space-y-1 border-y py-3" data-lanqin-i18n-ignore>
+      <div className="flex items-center gap-2 text-sm font-semibold">
+        <Bell className="h-4 w-4" />
+        {uiText(kind === "transfer" ? "转让通知" : "共享通知")}
+        <Badge variant="secondary">{items.length}</Badge>
+      </div>
+      {items.slice(0, 3).map((item) => (
+        <Button
+          key={item.id}
+          type="button"
+          variant="ghost"
+          className="h-auto w-full items-start justify-between gap-3 whitespace-normal px-2 py-2 text-left font-normal"
+          disabled={read.isPending && read.variables === item.id}
+          onClick={() => read.mutate(item.id)}
+        >
+          <span className="min-w-0">
+            <span className="block text-sm font-medium">{uiText(item.title)}</span>
+            <span className="block break-words text-xs text-muted-foreground">{item.body}</span>
+          </span>
+          <span className="shrink-0 text-[11px] text-muted-foreground">
+            {new Date(item.createdAt).toLocaleDateString(getInitialLanguage(), {
+              month: "numeric",
+              day: "numeric",
+            })}
+          </span>
+        </Button>
+      ))}
+    </section>
+  )
+}
+
+function MailboxPushRequests() {
+  useUiLanguage()
+  const qc = useQueryClient()
+  const me = useMe()
+  const { toast } = useToast()
+  const query = useQuery({
+    queryKey: ["mailbox-push-requests"],
+    queryFn: () => api.mailboxPushRequests(),
+    refetchInterval: (query) =>
+      query.state.data?.items.some((item) => item.status === "pending" || item.status === "cooling")
+        ? 5_000
+        : 30_000,
+  })
   const resolve = useMutation({
     mutationFn: ({ id, action }: { id: string; action: "accept" | "reject" | "cancel" }) =>
       action === "accept"
@@ -1813,130 +2059,47 @@ function MailboxPushRequests() {
         : action === "reject"
           ? api.rejectMailboxPush(id)
           : api.cancelMailboxPush(id),
-    onSuccess: () => void qc.invalidateQueries({ queryKey: ["mailbox-push-requests"] }),
-  })
-  const pending = (query.data?.items || []).filter((item) => item.status === "pending")
-  if (!pending.length) return null
-  return (
-    <Card>
-      <CardHeader>
-        <CardTitle>{uiText("邮箱转移请求")}</CardTitle>
-      </CardHeader>
-      <CardContent className="space-y-3">
-        {pending.map((item) => (
-          <div
-            key={item.id}
-            className="flex flex-wrap items-center justify-between gap-2 border-b pb-3 last:border-0 last:pb-0"
-          >
-            <div className="text-sm">
-              {uiText("{0} · {1} → {2}", [item.mailboxAddress, item.fromEmail, item.toEmail])}
-            </div>
-            <div className="flex gap-2">
-              <Button size="sm" onClick={() => resolve.mutate({ id: item.id, action: "accept" })}>
-                {uiText("接受")}
-              </Button>
-              <Button
-                size="sm"
-                variant="outline"
-                onClick={() => resolve.mutate({ id: item.id, action: "reject" })}
-              >
-                {uiText("拒绝")}
-              </Button>
-              <Button
-                size="sm"
-                variant="ghost"
-                onClick={() => resolve.mutate({ id: item.id, action: "cancel" })}
-              >
-                {uiText("取消")}
-              </Button>
-            </div>
-          </div>
-        ))}
-      </CardContent>
-    </Card>
-  )
-}
-
-function ApplyMailboxDialog({
-  options,
-  pending,
-  onApply,
-}: {
-  options: MailboxApplyOptions
-  pending: boolean
-  onApply: (payload: { domainId: string; localPart: string; displayName: string }) => Promise<void>
-}) {
-  useUiLanguage()
-
-  const [open, setOpen] = React.useState(false)
-  const [domainId, setDomainId] = React.useState(options.domains[0]?.id || "")
-  React.useEffect(() => {
-    if (!open) return
-    setDomainId((current) =>
-      options.domains.some((domain) => domain.id === current)
-        ? current
-        : options.domains[0]?.id || ""
-    )
-  }, [open, options.domains])
-
-  async function submit(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    const form = new FormData(event.currentTarget)
-    try {
-      await onApply({
-        domainId,
-        localPart: String(form.get("localPart") || ""),
-        displayName: String(form.get("displayName") || ""),
+    onSuccess: (_, { action }) => {
+      for (const key of [
+        "mailbox-push-requests",
+        "mailboxes",
+        "me",
+        "mailbox-apply-options",
+        "notifications",
+      ]) {
+        void qc.invalidateQueries({ queryKey: [key] })
+      }
+      toast({
+        title:
+          action === "accept"
+            ? "已接受，冷静期结束后自动交接"
+            : action === "reject"
+              ? "已拒绝转移请求"
+              : "已取消转移请求",
       })
-      event.currentTarget.reset()
-      setOpen(false)
-    } catch {
-      // The mutation reports the failure to the user.
+    },
+    onError: (error) => {
+      toast({ title: "转移请求处理失败", description: errorMessage(error) })
+      void qc.invalidateQueries({ queryKey: ["mailbox-push-requests"] })
+    },
+  })
+  const requests = query.data?.items || []
+  React.useEffect(() => {
+    if (!query.data) return
+    for (const key of ["mailboxes", "me", "mailbox-apply-options"]) {
+      void qc.invalidateQueries({ queryKey: [key] })
     }
-  }
-
+  }, [qc, query.data])
   return (
-    <Dialog open={open} onOpenChange={setOpen}>
-      <Button type="button" onClick={() => setOpen(true)}>
-        <Plus className="h-4 w-4" />
-        {uiText("申请邮箱")}
-      </Button>
-      <DialogContent className="max-h-[92dvh] overflow-y-auto sm:max-w-lg">
-        <DialogHeader>
-          <DialogTitle>{uiText("申请邮箱")}</DialogTitle>
-        </DialogHeader>
-        <form className="space-y-4" onSubmit={submit}>
-          <Field label={uiText("邮箱前缀")}>
-            <Input name="localPart" autoFocus required placeholder="your-name" />
-          </Field>
-          <Field label={uiText("域名后缀")}>
-            <Select value={domainId} onValueChange={setDomainId}>
-              <SelectTrigger>
-                <SelectValue placeholder={uiText("选择域名")} />
-              </SelectTrigger>
-              <SelectContent>
-                {options.domains.map((domain) => (
-                  <SelectItem key={domain.id} value={domain.id}>
-                    @{domain.name}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </Field>
-          <Field label={uiText("显示名称")}>
-            <Input name="displayName" placeholder={uiText("可选")} />
-          </Field>
-          <DialogFooter className="gap-2 [&>button]:w-full sm:[&>button]:w-auto">
-            <Button type="button" variant="outline" onClick={() => setOpen(false)}>
-              {uiText("取消")}
-            </Button>
-            <Button disabled={pending || !domainId}>
-              {pending ? uiText("申请中...") : uiText("申请")}
-            </Button>
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
+    <TransferHistory
+      items={requests}
+      userId={me.data?.user.id}
+      pending={resolve.isPending}
+      loading={query.isPending}
+      error={query.isError}
+      retry={() => void query.refetch()}
+      onAction={(id, action) => resolve.mutate({ id, action })}
+    />
   )
 }
 
@@ -2111,7 +2274,7 @@ function ExternalImapDialog({
         </DialogHeader>
         <form className="space-y-4" onSubmit={submit}>
           <div className="grid gap-4 sm:grid-cols-2">
-            <Field label={uiText("显示名称")}>
+            <Field label={uiText("邮箱备注")}>
               <Input
                 name="name"
                 defaultValue={account?.name || ""}
@@ -2558,7 +2721,7 @@ function ApiTokensSection({
 
   const [createdToken, setCreatedToken] = React.useState("")
   const [pendingConfirm, setPendingConfirm] = React.useState<PendingConfirm | null>(null)
-  const [scopes, setScopes] = React.useState<string[]>(["messages:send", "messages:read"])
+  const [scopes, setScopes] = React.useState<string[]>([])
   const [editingToken, setEditingToken] = React.useState<APIToken | null>(null)
   const [editingScopes, setEditingScopes] = React.useState<string[]>([])
   const defaultExpiresAt = React.useMemo(
@@ -2568,6 +2731,7 @@ function ApiTokensSection({
 
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault()
+    if (!scopes.length) return
     const target = event.currentTarget
     const form = new FormData(target)
     const expiresAt = dateInputToISOString(String(form.get("expiresAt") || ""))
@@ -2575,7 +2739,7 @@ function ApiTokensSection({
       const res = await onCreate({ name: String(form.get("name") || ""), expiresAt, scopes })
       setCreatedToken(res.token)
       target.reset()
-      setScopes(["messages:send", "messages:read"])
+      setScopes([])
     } catch {
       // Mutation-level error handling already shows the toast.
     }
@@ -2587,7 +2751,7 @@ function ApiTokensSection({
         <CardHeader>
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
-              <CardTitle>API Token</CardTitle>
+              <CardTitle>{uiText("开发者服务端")}</CardTitle>
               <div className="mt-1 text-sm text-muted-foreground">
                 {uiText("用于服务端集成调用 `/api/open`，创建后请立即保存。")}
               </div>
@@ -3075,27 +3239,53 @@ function ContactsSection({
 }: {
   items: { id: string; name: string; email: string; note: string }[]
   loading: boolean
-  onCreate: (form: FormData) => void
+  onCreate: (form: FormData) => Promise<void>
   onDelete: (id: string) => void
   onCopy: (text: string) => void
   pending: boolean
 }) {
   useUiLanguage()
 
+  const [createError, setCreateError] = React.useState<unknown>(null)
+  const [search, setSearch] = React.useState("")
+  const filteredItems = items.filter((item) =>
+    (item.name + " " + item.email + " " + item.note)
+      .toLocaleLowerCase()
+      .includes(search.trim().toLocaleLowerCase())
+  )
   const [pendingConfirm, setPendingConfirm] = React.useState<PendingConfirm | null>(null)
   return (
-    <div className="grid gap-6 lg:grid-cols-[380px_minmax(0,1fr)]">
-      <Card>
+    <div className="space-y-6">
+      <div className="grid grid-cols-3 gap-3">
+        {[
+          ["联系人", items.length],
+          ["有备注", items.filter((item) => item.note).length],
+          ["搜索结果", filteredItems.length],
+        ].map(([label, count]) => (
+          <Card key={label} className="rounded-lg p-3 shadow-none sm:p-4">
+            <div className="text-sm text-muted-foreground">{uiText(String(label))}</div>
+            <div className="mt-2 text-2xl font-semibold tabular-nums">{loading ? "—" : count}</div>
+          </Card>
+        ))}
+      </div>
+      <Card className="rounded-lg shadow-none">
         <CardHeader>
-          <CardTitle>{uiText("新增联系人")}</CardTitle>
+          <CardTitle className="text-lg leading-7">{uiText("新增联系人")}</CardTitle>
         </CardHeader>
         <CardContent>
           <form
-            className="space-y-4"
-            onSubmit={(e) => {
+            className="grid gap-3 sm:grid-cols-2 lg:grid-cols-[1fr_1.2fr_1fr_auto] lg:items-end"
+            onSubmit={async (e) => {
               e.preventDefault()
-              onCreate(new FormData(e.currentTarget))
-              e.currentTarget.reset()
+              if (pending) return
+              const form = e.currentTarget
+              setCreateError(null)
+              try {
+                await onCreate(new FormData(form))
+                form.reset()
+              } catch (error) {
+                setCreateError(error)
+              }
             }}
           >
             <Field label={uiText("姓名")}>
@@ -3111,38 +3301,69 @@ function ContactsSection({
               {pending ? uiText("保存中...") : uiText("保存联系人")}
             </Button>
           </form>
+          {createError != null && (
+            <div role="alert" className="mt-3 text-sm text-destructive">
+              {uiText(errorMessage(createError))}
+            </div>
+          )}
         </CardContent>
       </Card>
-      <Card>
-        <CardHeader>
-          <CardTitle>{uiText("联系人列表")}</CardTitle>
+      <Card className="overflow-hidden rounded-lg shadow-none">
+        <CardHeader className="flex flex-col gap-3 border-b p-4 sm:flex-row sm:items-center sm:justify-between">
+          <CardTitle className="text-lg leading-7">{uiText("联系人列表")}</CardTitle>
+          <div className="relative w-full sm:max-w-xs">
+            <Search className="pointer-events-none absolute left-3 top-2.5 size-4 text-muted-foreground" />
+            <Input
+              className="pl-9"
+              value={search}
+              onChange={(event) => setSearch(event.target.value)}
+              aria-label={uiText("搜索联系人姓名或邮箱")}
+              placeholder={uiText("搜索联系人姓名或邮箱")}
+            />
+          </div>
         </CardHeader>
-        <CardContent className="space-y-2">
-          {items.map((item) => (
+        <CardContent className="divide-y p-0">
+          {loading && (
+            <div role="status" className="p-8 text-center text-muted-foreground">
+              {uiText("加载中...")}
+            </div>
+          )}
+          {filteredItems.map((item) => (
             <div
               key={item.id}
-              className="flex items-center justify-between gap-3 rounded-lg border p-3"
+              className="flex flex-wrap items-center justify-between gap-3 p-4 hover:bg-muted/30"
             >
-              <div className="min-w-0">
-                <div className="truncate text-sm font-medium">{item.name}</div>
-                <div className="truncate text-xs text-muted-foreground">
-                  {item.email}
-                  {item.note ? ` · ${item.note}` : ""}
+              <div className="flex min-w-0 flex-1 items-center gap-4">
+                <Avatar className="size-10 shrink-0">
+                  <AvatarFallback>
+                    {Array.from(item.name || item.email)[0]?.toUpperCase()}
+                  </AvatarFallback>
+                </Avatar>
+                <div className="min-w-0">
+                  <div className="break-words text-base font-semibold">
+                    {item.name || item.email}
+                  </div>
+                  <div className="mt-0.5 break-all text-sm text-muted-foreground">{item.email}</div>
+                  {item.note && (
+                    <div className="mt-1 break-words text-sm text-muted-foreground">
+                      {item.note}
+                    </div>
+                  )}
                 </div>
               </div>
               <div className="flex shrink-0 gap-1">
                 <Button
-                  variant="ghost"
-                  size="icon"
-                  className="size-8"
+                  variant="outline"
+                  size="sm"
+                  className="h-8 text-sm"
                   onClick={() => onCopy(item.email)}
                 >
-                  <Copy className="h-4 w-4" />
+                  {uiText("复制")}
                 </Button>
                 <Button
-                  variant="ghost"
-                  size="icon"
-                  className="size-8 text-destructive"
+                  variant="outline"
+                  size="sm"
+                  className="h-8 text-sm text-destructive"
                   onClick={() =>
                     setPendingConfirm({
                       title: "删除联系人？",
@@ -3155,12 +3376,21 @@ function ContactsSection({
                     })
                   }
                 >
-                  <Trash2 className="h-4 w-4" />
+                  {uiText("删除")}
                 </Button>
               </div>
             </div>
           ))}
-          {!loading && items.length === 0 && <EmptyState text={uiText("暂无联系人")} />}
+          {!loading && filteredItems.length === 0 && (
+            <div className="grid min-h-48 place-items-center p-6 text-center">
+              <div>
+                <Contact className="mx-auto mb-4 size-10 text-muted-foreground/60" />
+                <div className="font-medium">
+                  {uiText(items.length ? "没有匹配的联系人" : "暂无联系人")}
+                </div>
+              </div>
+            </div>
+          )}
         </CardContent>
       </Card>
       <ConfirmDialog
@@ -4030,7 +4260,7 @@ function BlockedSection({
       </Card>
       <Card>
         <CardHeader>
-          <CardTitle>{uiText("被拦截邮件")}</CardTitle>
+          <CardTitle>{uiText("拦截邮件")}</CardTitle>
         </CardHeader>
         <CardContent className="space-y-2">
           {items.map((item) => (
@@ -4085,9 +4315,13 @@ function BlockedSection({
   )
 }
 
-function MailboxSharingSection({ mailboxes }: { mailboxes: Mailbox[] }) {
+function MailboxSharingSection({ mailboxes: ownedMailboxes }: { mailboxes: Mailbox[] }) {
   useUiLanguage()
 
+  const mailboxes = React.useMemo(
+    () => ownedMailboxes.filter((mailbox) => mailbox.status === "active"),
+    [ownedMailboxes]
+  )
   const qc = useQueryClient()
   const { toast } = useToast()
   const [mailboxId, setMailboxId] = React.useState("")
@@ -4098,6 +4332,7 @@ function MailboxSharingSection({ mailboxes }: { mailboxes: Mailbox[] }) {
   const [folderIds, setFolderIds] = React.useState<string[]>([])
   const [labelIds, setLabelIds] = React.useState<string[]>([])
   const [includeStarred, setIncludeStarred] = React.useState(false)
+  const [showPermissions, setShowPermissions] = React.useState(false)
   const [allowAttachments, setAllowAttachments] = React.useState(true)
   const [expiration, setExpiration] = React.useState<"0" | "7" | "30" | "90" | "custom">("0")
   const [customExpiresAt, setCustomExpiresAt] = React.useState("")
@@ -4126,7 +4361,6 @@ function MailboxSharingSection({ mailboxes }: { mailboxes: Mailbox[] }) {
     queryKey: ["mailbox-shares", "received"],
     queryFn: api.receivedMailboxShares,
   })
-  const notifications = useQuery({ queryKey: ["notifications"], queryFn: api.notifications })
   const folders = useQuery({
     queryKey: ["share-folders", mailboxId],
     queryFn: () => api.folders(mailboxId),
@@ -4197,10 +4431,6 @@ function MailboxSharingSection({ mailboxes }: { mailboxes: Mailbox[] }) {
     },
     onError: (error) => toast({ title: "退出失败", description: errorMessage(error) }),
   })
-  const readNotification = useMutation({
-    mutationFn: api.readNotification,
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["notifications"] }),
-  })
   function submit() {
     if (!canSubmit || !selectedUser) return
     const expiry =
@@ -4229,22 +4459,15 @@ function MailboxSharingSection({ mailboxes }: { mailboxes: Mailbox[] }) {
   }
   const displayedShares =
     view === "sent" ? shares.data?.items || [] : receivedShares.data?.items || []
-  const unreadNotifications = (notifications.data?.items || []).filter((item) => !item.readAt)
 
   return (
-    <div className="space-y-8">
+    <div className="space-y-6">
       <section className="overflow-hidden rounded-lg border bg-background">
-        <div className="flex items-center gap-3 border-b px-5 py-4">
-          <div className="grid h-9 w-9 shrink-0 place-items-center rounded-md bg-primary/10 text-primary">
-            <UserPlus className="h-4 w-4" />
-          </div>
-          <div className="min-w-0">
-            <div className="font-semibold">{uiText("创建只读共享")}</div>
-            <div className="text-xs text-muted-foreground">{uiText("只读访问")}</div>
-          </div>
+        <div className="px-6 pb-0 pt-6 text-lg font-semibold leading-7">
+          {uiText("创建只读共享")}
         </div>
-        <div className="space-y-5 p-5">
-          <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)_12rem]">
+        <div className="space-y-5 p-6">
+          <div className="grid gap-3 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_9rem]">
             <Field label={uiText("共享邮箱")}>
               <Select value={mailboxId} onValueChange={setMailboxId}>
                 <SelectTrigger>
@@ -4268,7 +4491,7 @@ function MailboxSharingSection({ mailboxes }: { mailboxes: Mailbox[] }) {
                     setUserQuery(event.target.value)
                     setSelectedUser(null)
                   }}
-                  placeholder={uiText("搜索用户名或邮箱")}
+                  placeholder={uiText("搜索用户名")}
                   className="pl-9"
                 />
                 {!selectedUser && debouncedQuery.length >= 2 && (
@@ -4348,89 +4571,118 @@ function MailboxSharingSection({ mailboxes }: { mailboxes: Mailbox[] }) {
             </Field>
           )}
 
-          <Separator />
-          <div className="space-y-4">
-            <div className="flex flex-col items-stretch gap-3 sm:flex-row sm:items-center sm:justify-between">
-              <div className="text-sm font-medium">{uiText("共享范围")}</div>
-              <div className="grid w-full grid-cols-2 rounded-md border bg-muted/40 p-1 sm:w-auto">
-                <Button
-                  type="button"
-                  size="sm"
-                  variant={scope === "all" ? "default" : "ghost"}
-                  className="h-8"
-                  onClick={() => setScope("all")}
-                >
-                  {uiText("全部内容")}
-                </Button>
-                <Button
-                  type="button"
-                  size="sm"
-                  variant={scope === "custom" ? "default" : "ghost"}
-                  className="h-8"
-                  onClick={() => setScope("custom")}
-                >
-                  {uiText("自定义范围")}
-                </Button>
-              </div>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <Button
+              type="button"
+              variant="ghost"
+              className="h-auto gap-2 px-0 py-1 text-sm text-muted-foreground"
+              aria-expanded={showPermissions}
+              aria-controls="share-permissions"
+              onClick={() => setShowPermissions((value) => !value)}
+            >
+              <SlidersHorizontal className="size-4" />
+              {uiText("共享权限")}
+            </Button>
+            <div className="flex flex-wrap gap-2">
+              <Badge variant="secondary">
+                {scope === "all" ? uiText("全部内容") : uiText("自定义范围")}
+              </Badge>
+              <Badge variant="outline">{uiText(allowAttachments ? "可下载附件" : "仅正文")}</Badge>
             </div>
-            {scope === "custom" && (
-              <div className="grid gap-5 border-l-2 border-primary/30 pl-4 lg:grid-cols-2">
-                <div className="space-y-2">
-                  <div className="text-xs font-medium uppercase text-muted-foreground">
-                    {uiText("文件夹")}
-                  </div>
-                  <div className="grid gap-2 sm:grid-cols-2">
-                    {(folders.data?.items || []).map((folder) => (
-                      <ScopeCheckbox
-                        key={folder.id}
-                        label={folderLabel(folder.name)}
-                        checked={folderIds.includes(folder.id)}
-                        onCheckedChange={(checked) => toggleID(folder.id, checked, setFolderIds)}
-                      />
-                    ))}
-                    <ScopeCheckbox
-                      label={uiText("星标邮件")}
-                      checked={includeStarred}
-                      onCheckedChange={setIncludeStarred}
-                    />
+          </div>
+          {showPermissions && (
+            <div id="share-permissions" className="space-y-4 rounded-md border bg-muted/20 p-4">
+              <Separator />
+              <div className="space-y-4">
+                <div className="flex flex-col items-stretch gap-3 sm:flex-row sm:items-center sm:justify-between">
+                  <div className="text-sm font-medium">{uiText("共享范围")}</div>
+                  <div className="grid w-full grid-cols-2 rounded-md border bg-muted/40 p-1 sm:w-auto">
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant={scope === "all" ? "default" : "ghost"}
+                      className="h-8"
+                      onClick={() => setScope("all")}
+                    >
+                      {uiText("全部内容")}
+                    </Button>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant={scope === "custom" ? "default" : "ghost"}
+                      className="h-8"
+                      onClick={() => setScope("custom")}
+                    >
+                      {uiText("自定义范围")}
+                    </Button>
                   </div>
                 </div>
-                <div className="space-y-2">
-                  <div className="text-xs font-medium uppercase text-muted-foreground">
-                    {uiText("标签")}
-                  </div>
-                  {(labels.data?.items || []).length === 0 ? (
-                    <div className="text-sm text-muted-foreground">{uiText("暂无自定义标签")}</div>
-                  ) : (
-                    <div className="grid gap-2 sm:grid-cols-2">
-                      {(labels.data?.items || []).map((label) => (
+                {scope === "custom" && (
+                  <div className="grid gap-5 border-l-2 border-primary/30 pl-4 lg:grid-cols-2">
+                    <div className="space-y-2">
+                      <div className="text-xs font-medium uppercase text-muted-foreground">
+                        {uiText("文件夹")}
+                      </div>
+                      <div className="grid gap-2 sm:grid-cols-2">
+                        {(folders.data?.items || []).map((folder) => (
+                          <ScopeCheckbox
+                            key={folder.id}
+                            label={folderLabel(folder.name)}
+                            checked={folderIds.includes(folder.id)}
+                            onCheckedChange={(checked) =>
+                              toggleID(folder.id, checked, setFolderIds)
+                            }
+                          />
+                        ))}
                         <ScopeCheckbox
-                          key={label.id}
-                          label={label.name}
-                          checked={labelIds.includes(label.id)}
-                          onCheckedChange={(checked) => toggleID(label.id, checked, setLabelIds)}
+                          label={uiText("星标邮件")}
+                          checked={includeStarred}
+                          onCheckedChange={setIncludeStarred}
                         />
-                      ))}
+                      </div>
                     </div>
-                  )}
+                    <div className="space-y-2">
+                      <div className="text-xs font-medium uppercase text-muted-foreground">
+                        {uiText("标签")}
+                      </div>
+                      {(labels.data?.items || []).length === 0 ? (
+                        <div className="text-sm text-muted-foreground">
+                          {uiText("暂无自定义标签")}
+                        </div>
+                      ) : (
+                        <div className="grid gap-2 sm:grid-cols-2">
+                          {(labels.data?.items || []).map((label) => (
+                            <ScopeCheckbox
+                              key={label.id}
+                              label={label.name}
+                              checked={labelIds.includes(label.id)}
+                              onCheckedChange={(checked) =>
+                                toggleID(label.id, checked, setLabelIds)
+                              }
+                            />
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                )}
+                {scope === "custom" && selectedCount === 0 && (
+                  <div className="text-sm text-destructive">
+                    {uiText("请至少选择一个文件夹、标签或星标邮件")}
+                  </div>
+                )}
+              </div>
+              <div className="flex items-center justify-between gap-4 border-t pt-4">
+                <div>
+                  <div className="text-sm font-medium">{uiText("允许下载附件")}</div>
+                  <div className="text-xs text-muted-foreground">
+                    {uiText("关闭后仍可阅读邮件正文，但附件下载入口不可用")}
+                  </div>
                 </div>
-              </div>
-            )}
-            {scope === "custom" && selectedCount === 0 && (
-              <div className="text-sm text-destructive">
-                {uiText("请至少选择一个文件夹、标签或星标邮件")}
-              </div>
-            )}
-          </div>
-          <div className="flex items-center justify-between gap-4 border-t pt-4">
-            <div>
-              <div className="text-sm font-medium">{uiText("允许下载附件")}</div>
-              <div className="text-xs text-muted-foreground">
-                {uiText("关闭后仍可阅读邮件正文，但附件下载入口不可用")}
+                <Switch checked={allowAttachments} onCheckedChange={setAllowAttachments} />
               </div>
             </div>
-            <Switch checked={allowAttachments} onCheckedChange={setAllowAttachments} />
-          </div>
+          )}
           <div className="flex justify-end">
             <Button type="button" onClick={submit} disabled={!canSubmit || create.isPending}>
               <Share2 className="h-4 w-4" />
@@ -4440,190 +4692,21 @@ function MailboxSharingSection({ mailboxes }: { mailboxes: Mailbox[] }) {
         </div>
       </section>
 
-      {unreadNotifications.length > 0 && (
-        <section className="space-y-2 border-y py-4">
-          <div className="flex items-center gap-2 text-sm font-semibold">
-            <Bell className="h-4 w-4" />
-            {uiText("共享通知")}
-            <Badge variant="secondary">{uiText("{0}", [unreadNotifications.length])}</Badge>
-          </div>
-          {unreadNotifications.slice(0, 3).map((item: UserNotification) => (
-            <Button
-              key={item.id}
-              type="button"
-              variant="ghost"
-              className="h-auto w-full items-start justify-between gap-4 px-3 py-2 text-left font-normal"
-              onClick={() => readNotification.mutate(item.id)}
-            >
-              <span className="min-w-0">
-                <span className="block text-sm font-medium">{item.title}</span>
-                <span className="block truncate text-xs text-muted-foreground">{item.body}</span>
-              </span>
-              <span className="shrink-0 text-xs text-muted-foreground">
-                {new Date(item.createdAt).toLocaleString(getInitialLanguage())}
-              </span>
-            </Button>
-          ))}
-        </section>
-      )}
+      <MailboxNotifications kind="sharing" />
 
-      <section className="space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-2 font-semibold">
-            <Users className="h-4 w-4" />
-            {uiText("共享记录")}
-          </div>
-          <div className="grid grid-cols-2 rounded-md border bg-muted/40 p-1">
-            <Button
-              type="button"
-              size="sm"
-              variant={view === "sent" ? "default" : "ghost"}
-              className="h-8"
-              onClick={() => setView("sent")}
-            >
-              {uiText("我发起的")}
-            </Button>
-            <Button
-              type="button"
-              size="sm"
-              variant={view === "received" ? "default" : "ghost"}
-              className="h-8"
-              onClick={() => setView("received")}
-            >
-              {uiText("共享给我")}
-            </Button>
-          </div>
-        </div>
-        {(view === "sent" ? shares.isLoading : receivedShares.isLoading) ? (
-          <div className="py-12 text-center text-sm text-muted-foreground">
-            {uiText("加载中...")}
-          </div>
-        ) : displayedShares.length === 0 ? (
-          <div className="grid min-h-56 place-items-center border-y py-10 text-center">
-            <div>
-              <Share2 className="mx-auto h-9 w-9 text-muted-foreground" />
-              <div className="mt-3 text-sm font-medium">{uiText("暂无共享记录")}</div>
-            </div>
-          </div>
-        ) : (
-          <div className="grid gap-3 lg:grid-cols-2">
-            {displayedShares.map((share) => (
-              <div key={share.id} className="flex min-w-0 items-start gap-3 rounded-lg border p-4">
-                <Avatar className="h-10 w-10 shrink-0">
-                  <AvatarFallback>
-                    {Array.from(
-                      view === "sent"
-                        ? share.sharedWithName || share.sharedWithEmail
-                        : share.ownerName || share.ownerEmail
-                    )[0]?.toUpperCase()}
-                  </AvatarFallback>
-                </Avatar>
-                <div className="min-w-0 flex-1 space-y-2">
-                  <div>
-                    <div className="truncate text-sm font-medium">
-                      {view === "sent"
-                        ? share.sharedWithName || share.sharedWithEmail
-                        : share.ownerName || share.ownerEmail}
-                    </div>
-                    <div className="truncate text-xs text-muted-foreground">
-                      {view === "sent" ? share.sharedWithEmail : share.ownerEmail}
-                    </div>
-                  </div>
-                  <div className="flex flex-wrap gap-1.5">
-                    <Badge variant="outline">{share.mailboxAddress}</Badge>
-                    <ShareStatusBadge status={share.status} />
-                    <Badge variant="secondary">
-                      {share.scope === "all" ? uiText("全部内容") : shareScopeText(share)}
-                    </Badge>
-                    <Badge variant="outline">
-                      {share.allowAttachments ? uiText("可下载附件") : uiText("仅正文")}
-                    </Badge>
-                  </div>
-                  {share.scope === "custom" && (
-                    <div className="text-xs text-muted-foreground">{shareScopeNames(share)}</div>
-                  )}
-                  <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
-                    <span className="flex items-center gap-1.5">
-                      <Clock3 className="h-3.5 w-3.5" />
-                      {share.expiresAt
-                        ? uiText("{0} 到期", [
-                            new Date(share.expiresAt).toLocaleString(getInitialLanguage()),
-                          ])
-                        : uiText("永不过期")}
-                    </span>
-                    {share.lastAccessedAt && (
-                      <span>
-                        {uiText("最后访问 {0}", [
-                          new Date(share.lastAccessedAt).toLocaleString(getInitialLanguage()),
-                        ])}
-                      </span>
-                    )}
-                  </div>
-                </div>
-                <div className="flex shrink-0 items-center gap-1">
-                  {view === "sent" ? (
-                    <>
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="icon"
-                        className="h-8 w-8 text-muted-foreground"
-                        title={uiText("查看审计")}
-                        onClick={() => setAuditShare(share)}
-                      >
-                        <History className="h-4 w-4" />
-                      </Button>
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="icon"
-                        className="h-8 w-8 text-muted-foreground"
-                        title={
-                          share.status === "active" || share.status === "expiring"
-                            ? uiText("编辑共享")
-                            : uiText("续期或恢复")
-                        }
-                        onClick={() => setEditing(share)}
-                      >
-                        {share.status === "active" || share.status === "expiring" ? (
-                          <PencilLine className="h-4 w-4" />
-                        ) : (
-                          <CalendarClock className="h-4 w-4" />
-                        )}
-                      </Button>
-                      {share.status !== "revoked" && share.status !== "left" && (
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="icon"
-                          className="h-8 w-8 text-muted-foreground hover:text-destructive"
-                          title={uiText("撤销共享")}
-                          onClick={() => setRevoking(share)}
-                        >
-                          <Trash2 className="h-4 w-4" />
-                        </Button>
-                      )}
-                    </>
-                  ) : (
-                    (share.status === "active" || share.status === "expiring") && (
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="icon"
-                        className="h-8 w-8 text-muted-foreground hover:text-destructive"
-                        title={uiText("退出共享")}
-                        onClick={() => setLeaving(share)}
-                      >
-                        <LogOut className="h-4 w-4" />
-                      </Button>
-                    )
-                  )}
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
-      </section>
+      <SharingHistory
+        items={displayedShares}
+        view={view}
+        onViewChange={setView}
+        loading={view === "sent" ? shares.isPending : receivedShares.isPending}
+        error={view === "sent" ? shares.isError : receivedShares.isError}
+        retry={() => void (view === "sent" ? shares.refetch() : receivedShares.refetch())}
+        scopeNames={shareScopeNames}
+        onAudit={setAuditShare}
+        onEdit={setEditing}
+        onRevoke={setRevoking}
+        onLeave={setLeaving}
+      />
       <MailboxShareEditDialog
         share={editing}
         open={!!editing}
@@ -5000,37 +5083,6 @@ function MailboxShareAuditDialog({
   )
 }
 
-function ShareStatusBadge({ status }: { status: MailboxShare["status"] }) {
-  useUiLanguage()
-
-  const labels: Record<MailboxShare["status"], string> = {
-    active: "生效中",
-    expiring: "即将到期",
-    expired: "已过期",
-    revoked: "已撤销",
-    left: "对方已退出",
-  }
-  return (
-    <Badge
-      variant={
-        status === "expired" || status === "revoked"
-          ? "destructive"
-          : status === "active"
-            ? "outline"
-            : "secondary"
-      }
-    >
-      {uiText(labels[status])}
-    </Badge>
-  )
-}
-
-function shareScopeText(share: MailboxShare) {
-  return uiText("{0} 项", [
-    share.folderIds.length + share.labelIds.length + (share.includeStarred ? 1 : 0),
-  ])
-}
-
 function shareScopeNames(share: MailboxShare) {
   const names = [
     ...share.folderNames.map(folderLabel),
@@ -5101,7 +5153,10 @@ function StatsSection({
           onValueChange={onMailboxChange}
           disabled={mailboxes.length === 0}
         >
-          <SelectTrigger className="w-full sm:w-72" aria-label={uiText("选择邮箱")}>
+          <SelectTrigger
+            className="min-w-0 flex-1 sm:w-72 sm:flex-none"
+            aria-label={uiText("选择邮箱")}
+          >
             <SelectValue placeholder={uiText("未选择邮箱")} />
           </SelectTrigger>
           <SelectContent data-lanqin-i18n-ignore>
@@ -5127,12 +5182,7 @@ function StatsSection({
           {uiText("统计加载失败，请刷新重试")}
         </div>
       ) : loading || !stats ? (
-        <div
-          role="status"
-          className="rounded-lg border p-12 text-center text-sm text-muted-foreground"
-        >
-          {uiText("正在加载统计数据...")}
-        </div>
+        <div aria-busy="true" />
       ) : (
         <>
           <StatsSummary stats={stats} />
@@ -5143,36 +5193,69 @@ function StatsSection({
   )
 }
 
-function StatsSummary({ stats }: { stats?: MailStats }) {
+function StatsSummary({
+  stats,
+  accountOverview = false,
+}: {
+  stats?: MailStats
+  accountOverview?: boolean
+}) {
   useUiLanguage()
 
-  const quotaLabel = stats?.quotaBytes
-    ? `${formatBytes(stats.storageBytes || 0)} / ${formatBytes(stats.quotaBytes)}`
-    : formatBytes(stats?.storageBytes || 0)
-  const cards = [
+  const totalUsed = (accountOverview ? stats?.totalStorageUsedBytes : stats?.storageBytes) || 0
+  const compactBytes = (value: number) =>
+    formatBytes(value)
+      .replace(/\.0(?=\s)/, "")
+      .replace(/\s([KMGT])B$/, "$1")
+  const cards: { label: string; value: React.ReactNode; wide?: boolean }[] = [
     { label: "总邮件", value: stats?.totalMessages || 0 },
     { label: "未读", value: stats?.unreadMessages || 0 },
     { label: "星标", value: stats?.starredMessages || 0 },
-    {
-      label: "附件",
-      value: `${stats?.attachmentCount || 0} / ${formatBytes(stats?.attachmentBytes || 0)}`,
-    },
-    {
-      label: stats?.quotaBytes
-        ? uiText("容量 {0}%", [Math.min(stats.quotaUsedPct || 0, 999).toFixed(1)])
-        : "容量",
-      value: quotaLabel,
-    },
+    { label: "附件", value: stats ? formatBytes(stats.attachmentBytes) : "—" },
+    { label: "总容量", value: stats ? formatBytes(totalUsed) : "—", wide: true },
   ]
+  const displayedCards = accountOverview
+    ? [
+        { label: "容量已用", value: stats ? compactBytes(totalUsed) : "—" },
+        { label: "邮件统计", value: stats ? stats.totalMessages : "—" },
+        { label: "附件已用", value: stats ? compactBytes(stats.attachmentBytes) : "—" },
+      ]
+    : cards
+  if (accountOverview)
+    return (
+      <div className="flex min-w-0 flex-wrap gap-2">
+        {displayedCards.map((card) => (
+          <div
+            key={card.label}
+            className="flex min-w-fit flex-1 items-baseline justify-center gap-2 rounded-lg border bg-card px-3 py-2"
+          >
+            <span className="text-base font-semibold tabular-nums [overflow-wrap:anywhere]">
+              {card.value}
+            </span>
+            <span className="whitespace-nowrap text-xs text-muted-foreground">
+              {uiText(card.label)}
+            </span>
+          </div>
+        ))}
+      </div>
+    )
   return (
-    <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
-      {cards.map((c) => (
-        <Card key={c.label}>
-          <CardContent className="p-4">
-            <div className="text-2xl font-semibold tracking-tight">{c.value}</div>
-            <div className="text-xs text-muted-foreground">{uiText(c.label)}</div>
-          </CardContent>
-        </Card>
+    <div className="grid min-w-0 grid-cols-3 gap-1.5 sm:grid-cols-5 sm:gap-3">
+      {displayedCards.map((card) => (
+        <div
+          key={card.label}
+          className={cn(
+            "min-w-0 rounded-lg border bg-card px-2.5 py-2 sm:p-3",
+            card.wide && "col-span-2 sm:col-span-1"
+          )}
+        >
+          <div className="truncate text-base font-semibold tabular-nums sm:text-lg">
+            {card.value}
+          </div>
+          <div className="mt-0.5 text-[11px] text-muted-foreground sm:mt-1 sm:text-xs">
+            {uiText(card.label)}
+          </div>
+        </div>
       ))}
     </div>
   )

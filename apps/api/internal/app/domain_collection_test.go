@@ -116,9 +116,7 @@ func TestDomainCollectionFinalFailureAndOpenAPI(t *testing.T) {
 	if code := writer.do("DELETE", "/api/open/v1/mailboxes/"+bb.ID, nil, nil); code != 409 {
 		t.Fatalf("Open API target delete: %d", code)
 	}
-	if _, err := a.db.Exec("UPDATE mailboxes SET quota_mb=1 WHERE id=?", bb.ID); err != nil {
-		t.Fatal(err)
-	}
+	setTestUserTotalStorageMB(t, a, bb.UserID, 1)
 	now := time.Now().UTC()
 	source := newID("source")
 	msg := storedMessage{MessageID: "<synthetic-failure@test.invalid>", From: aa.Address, To: []string{aa.Address}, Subject: "final failure", BodyText: strings.Repeat("x", 1024*1024+1), SentAt: now, ReceivedAt: now}
@@ -265,9 +263,7 @@ func TestDomainCollectionSubmissionRouting(t *testing.T) {
 func TestDomainCollectionIndependentRetry(t *testing.T) {
 	a, admin, aa, bb, _ := collectionFixture(t)
 	setCollection(t, admin, aa.DomainID, bb.ID)
-	if _, err := a.db.Exec("UPDATE mailboxes SET quota_mb=1 WHERE id=?", bb.ID); err != nil {
-		t.Fatal(err)
-	}
+	setTestUserTotalStorageMB(t, a, bb.UserID, 1)
 	folder, err := a.ensureFolder(t.Context(), bb.ID, "Inbox")
 	if err != nil {
 		t.Fatal(err)
@@ -342,7 +338,7 @@ func TestDomainCollectionGuardsAndAudit(t *testing.T) {
 		{"/api/admin/mailboxes/" + bb.ID, nil, "DELETE"},
 		{"/api/admin/users/" + bb.UserID, nil, "DELETE"},
 		{"/api/admin/domains/" + bb.DomainID, map[string]any{"status": "disabled"}, "POST"},
-		{"/api/admin/mailboxes/" + bb.ID, map[string]any{"displayName": "Synthetic", "userId": cc.UserID, "status": "active", "quotaMb": 10}, "POST"},
+		{"/api/admin/mailboxes/" + bb.ID, map[string]any{"displayName": "Synthetic", "userId": cc.UserID, "status": "active"}, "POST"},
 		{"/api/admin/users/" + bb.UserID, map[string]any{"displayName": "Synthetic", "role": "user", "disabled": true}, "POST"},
 		{"/api/admin/aliases", map[string]any{"domainId": bb.DomainID, "source": bb.Address, "destination": cc.Address}, "POST"},
 	} {

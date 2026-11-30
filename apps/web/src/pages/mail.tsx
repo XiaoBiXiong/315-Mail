@@ -1,3 +1,10 @@
+import { useSendQueueState } from "@/hooks/use-send-queue-state"
+import { SendCountdown } from "@/components/send-countdown"
+import { MailRowActions } from "@/components/mail-row-actions"
+import { MailSelectionControl } from "@/components/mail-selection-control"
+import { DesktopNotificationButton } from "@/components/desktop-notification-button"
+import { desktopNotificationsEnabled } from "@/lib/desktop-notifications"
+import { mailActionPolicy, mailBulkActions, type BulkAction } from "@/lib/mail-action-policy"
 import {
   uiMessage,
   type UiText,
@@ -8,8 +15,13 @@ import {
   useLanguage,
 } from "@/lib/language"
 import { errorMessage } from "@/lib/ui-errors"
+import {
+  mailboxListQuery,
+  mailMessagesQuery,
+  refreshMailFirstPage,
+  retryMailRead,
+} from "@/lib/mail-queries"
 import { LanguageSelector } from "@/components/language-selector"
-
 import * as React from "react"
 import DOMPurify from "dompurify"
 import {
@@ -19,30 +31,12 @@ import {
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query"
-import { Node, mergeAttributes, type Editor } from "@tiptap/core"
-import { DOMParser as ProseMirrorDOMParser } from "@tiptap/pm/model"
-import { EditorContent, useEditor } from "@tiptap/react"
-import StarterKit from "@tiptap/starter-kit"
-import LinkExtension from "@tiptap/extension-link"
-import ImageExtension from "@tiptap/extension-image"
-import TextAlign from "@tiptap/extension-text-align"
-import Placeholder from "@tiptap/extension-placeholder"
-import {
-  BackgroundColor,
-  Color,
-  FontFamily,
-  FontSize,
-  TextStyle,
-} from "@tiptap/extension-text-style"
 import { useNavigate, useSearchParams } from "react-router-dom"
 import type { ImperativePanelHandle } from "react-resizable-panels"
 import {
-  AlignCenter,
-  AlignLeft,
-  AlignRight,
   Archive,
   ArrowLeft,
-  Bold,
+  ArrowUpDown,
   Calendar,
   Check,
   ChevronDown,
@@ -50,23 +44,12 @@ import {
   ChevronRight,
   ChevronsUpDown,
   Clock3,
-  Code2,
   Copy,
   Ellipsis,
-  Eraser,
-  Eye,
   FileText,
   Forward,
-  Highlighter,
   History,
-  Image,
   Inbox,
-  IndentDecrease,
-  IndentIncrease,
-  Italic,
-  Link,
-  List,
-  ListOrdered,
   Mail,
   MailCheck,
   Moon,
@@ -76,8 +59,6 @@ import {
   Pencil,
   PencilLine,
   Plus,
-  Quote,
-  Redo2,
   RefreshCcw,
   Reply,
   RotateCcw,
@@ -85,16 +66,10 @@ import {
   Send,
   Settings,
   ShieldCheck,
-  Signature,
   SlidersHorizontal,
-  Smile,
   Star,
-  Strikethrough,
   Sun,
   Trash2,
-  Type,
-  Underline,
-  Undo2,
   X,
 } from "lucide-react"
 import {
@@ -122,8 +97,13 @@ import {
   generateLabelColor,
 } from "@/lib/utils"
 import { applyTheme, getInitialTheme } from "@/lib/theme"
+import { MailFolderSortDialog } from "@/components/mail-folder-sort"
+import {
+  applyMailFolderOrder,
+  mergeMailFolderOrder,
+  useMailFolderOrder,
+} from "@/lib/mail-folder-order"
 import { useDisplayMode } from "@/lib/display-mode"
-
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Badge } from "@/components/ui/badge"
@@ -160,30 +140,18 @@ import { Avatar, AvatarFallback } from "@/components/ui/avatar"
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@/components/ui/resizable"
 import { ConfirmDialog } from "@/components/confirm-dialog"
 import {
-  escapeHtml,
   htmlComposerValue,
   htmlContainsMeaningfulContent,
   plainTextComposerValue,
   plainTextToHtml,
-  plainTextToHtmlFragment,
   quotedComposerValue,
-  sanitizeComposerHtml,
   withPrefix,
   type ComposerValue,
 } from "@/components/mail-content"
 import {
   defaultScheduledSendValue,
-  defaultScheduleStartValue,
-  durationLabel,
-  formatTimeOnly,
-  normalizeSchedule,
-  parseScheduleStart,
-  reminderLabel,
-  repeatLabel,
   scheduledSendPresets,
-  scheduleToFile,
   toDateTimeLocalValue,
-  type ScheduleDraft,
 } from "@/components/mail-schedule-utils"
 import {
   Sidebar,
@@ -204,6 +172,8 @@ import { useIsMobile } from "@/hooks/use-mobile"
 import { useToast } from "@/hooks/use-toast"
 import { hasPermission } from "@/lib/permissions"
 
+import { MailComposerLoader } from "@/components/mail-composer-loader"
+
 const folderIcons: Record<string, React.ReactNode> = {
   inbox: <Inbox className="h-4 w-4" />,
   sent: <Send className="h-4 w-4" />,
@@ -216,7 +186,7 @@ const folderLabels: Record<string, string> = {
   Inbox: "收件箱",
   Sent: "已发送",
   Drafts: "草稿箱",
-  Archive: "归档",
+  Archive: "归档列表",
   Spam: "垃圾邮件",
   Trash: "回收站",
 }
@@ -347,6 +317,7 @@ export function MailPage() {
   const [messagePageSize, setMessagePageSize] = React.useState<MailPageSize>(getInitialMailPageSize)
   const [selectedId, setSelectedId] = React.useState<string | null>(null)
   const [compactSelectedIds, setCompactSelectedIds] = React.useState<string[]>([])
+  const [selectionMode, setSelectionMode] = React.useState(false)
   const [composeOpen, setComposeOpen] = React.useState(false)
   const [composeDraft, setComposeDraft] = React.useState<ComposeDraft | undefined>()
   const [sidebarCollapsed, setSidebarCollapsed] = React.useState(false)
@@ -381,6 +352,7 @@ export function MailPage() {
     React.useState<MessageContextMenuState | null>(null)
   const [sidebarContextMenu, setSidebarContextMenu] =
     React.useState<SidebarContextMenuState | null>(null)
+  const [folderSortOpen, setFolderSortOpen] = React.useState(false)
   const [folderDialogOpen, setFolderDialogOpen] = React.useState(false)
   const [draggingFolderId, setDraggingFolderId] = React.useState("")
   const [folderDropTarget, setFolderDropTarget] = React.useState<FolderDropTarget | null>(null)
@@ -402,8 +374,7 @@ export function MailPage() {
   const externalImapEnabled = publicSettings.data?.externalImapEnabled ?? false
 
   const mailboxList = useQuery({
-    queryKey: ["mailboxes", "mine"],
-    queryFn: api.myMailboxes,
+    ...mailboxListQuery,
     enabled: canAccessMail,
   })
   const externalMailAccounts = useQuery({
@@ -429,6 +400,12 @@ export function MailPage() {
     return items.find((item) => item.id === selectedMailboxId) || items[0]
   }, [mailboxList.data?.items, selectedMailboxId])
   const activeMailboxId = selectedMailbox?.id || ""
+  const folderPreloadTimer = React.useRef<ReturnType<typeof setTimeout> | null>(null)
+  React.useEffect(() => {
+    return () => {
+      if (folderPreloadTimer.current) clearTimeout(folderPreloadTimer.current)
+    }
+  }, [activeMailboxId, canReadMail])
   const selectedMailboxOwned = selectedMailbox?.access !== "read"
   const canDownloadAttachments =
     hasAttachmentPermission &&
@@ -445,11 +422,13 @@ export function MailPage() {
     queryKey: ["folders", activeMailboxId],
     queryFn: () => api.folders(activeMailboxId),
     enabled: !!activeMailboxId && canReadMail,
+    retry: retryMailRead,
   })
   const labels = useQuery({
     queryKey: ["labels", activeMailboxId],
     queryFn: () => api.labels(activeMailboxId),
     enabled: !!activeMailboxId && (canReadMail || canManageLabels),
+    retry: retryMailRead,
   })
   const sharedSelectionReady =
     !restrictedSharedMailbox ||
@@ -462,35 +441,7 @@ export function MailPage() {
     queryFn: () => api.mailStats(activeMailboxId),
     enabled: !!activeMailboxId && selectedMailboxOwned && hasPermission(user, "mail.stats.view"),
   })
-  const scheduledSends = useQuery({
-    queryKey: ["scheduled-sends", activeMailboxId],
-    queryFn: () => api.scheduledSends(activeMailboxId),
-    enabled: !!activeMailboxId && canScheduleSelectedMailbox,
-    refetchInterval: mailView === "scheduled" ? 30000 : false,
-  })
   const canViewSendQueue = canReadMail && selectedMailboxOwned
-  const sendQueue = useQuery({
-    queryKey: [
-      "send-queue",
-      activeMailboxId,
-      sendQueueStatus,
-      sendQueueMessageId,
-      sendQueueRecipient,
-      sendQueueFrom,
-      sendQueueTo,
-    ],
-    queryFn: () =>
-      api.sendQueue({
-        mailboxId: activeMailboxId,
-        status: sendQueueStatus,
-        messageId: sendQueueMessageId.trim(),
-        recipient: sendQueueRecipient.trim(),
-        from: datetimeLocalToISO(sendQueueFrom),
-        to: datetimeLocalToISO(sendQueueTo),
-      }),
-    enabled: !!activeMailboxId && canViewSendQueue,
-    refetchInterval: mailView === "sendQueue" ? 15000 : false,
-  })
   const sendQueueAudit = useQuery({
     queryKey: ["send-queue-audit", sendQueueAuditId],
     queryFn: () => api.sendQueueAudit(sendQueueAuditId),
@@ -543,9 +494,8 @@ export function MailPage() {
     selectedLabelId,
     selectedMailbox?.shareIncludesStarred,
   ])
-  const inboxProbe = useQuery({
-    queryKey: ["mail-notifications", activeMailboxId],
-    queryFn: () => api.messages("Inbox", "", "", activeMailboxId),
+  const inboxProbe = useInfiniteQuery({
+    ...mailMessagesQuery(activeMailboxId, "folder", "Inbox", "", "", messagePageSize),
     enabled:
       !!activeMailboxId &&
       canReadMail &&
@@ -555,25 +505,14 @@ export function MailPage() {
     refetchIntervalInBackground: true,
   })
   const messages = useInfiniteQuery({
-    queryKey: [
-      "messages",
+    ...mailMessagesQuery(
       activeMailboxId,
       mailView,
       folder,
       selectedLabelId,
       query,
-      messagePageSize,
-    ],
-    queryFn: ({ pageParam }) => {
-      const cursor = typeof pageParam === "string" ? pageParam : ""
-      if (mailView === "starred")
-        return api.starredMessages(query, cursor, activeMailboxId, messagePageSize)
-      if (mailView === "label")
-        return api.labelMessages(selectedLabelId, query, cursor, activeMailboxId, messagePageSize)
-      return api.messages(folder, query, cursor, activeMailboxId, messagePageSize)
-    },
-    initialPageParam: "",
-    getNextPageParam: (lastPage) => lastPage.nextCursor || undefined,
+      messagePageSize
+    ),
     enabled:
       !!activeMailboxId &&
       canReadMail &&
@@ -584,6 +523,7 @@ export function MailPage() {
       (mailView !== "label" || !!selectedLabelId),
   })
   const externalMessages = useInfiniteQuery({
+    retry: retryMailRead,
     queryKey: [
       "external-messages",
       selectedExternalAccountId,
@@ -604,9 +544,47 @@ export function MailPage() {
     enabled:
       !!selectedExternalAccountId && canReadMail && mailView === "external" && externalImapEnabled,
   })
+  const currentMessages = mailView === "external" ? externalMessages : messages
+  const loadQueueBadges =
+    !currentMessages.isPending || mailView === "scheduled" || mailView === "sendQueue"
+  const scheduledSends = useQuery({
+    queryKey: ["scheduled-sends", activeMailboxId],
+    queryFn: () => api.scheduledSends(activeMailboxId),
+    enabled: !!activeMailboxId && canScheduleSelectedMailbox && loadQueueBadges,
+    retry: retryMailRead,
+    refetchInterval: mailView === "scheduled" ? 30000 : false,
+  })
+  const sendQueueState = useSendQueueState(
+    activeMailboxId,
+    !!activeMailboxId && canViewSendQueue && loadQueueBadges
+  )
+  const sendQueue = useQuery({
+    queryKey: [
+      "send-queue",
+      activeMailboxId,
+      sendQueueStatus,
+      sendQueueMessageId,
+      sendQueueRecipient,
+      sendQueueFrom,
+      sendQueueTo,
+    ],
+    queryFn: () =>
+      api.sendQueue({
+        mailboxId: activeMailboxId,
+        status: sendQueueStatus,
+        messageId: sendQueueMessageId.trim(),
+        recipient: sendQueueRecipient.trim(),
+        from: datetimeLocalToISO(sendQueueFrom),
+        to: datetimeLocalToISO(sendQueueTo),
+      }),
+    enabled: !!activeMailboxId && canViewSendQueue && loadQueueBadges,
+    retry: retryMailRead,
+    refetchInterval: mailView === "sendQueue" ? 15000 : false,
+  })
   React.useEffect(() => {
     setMessagePageIndex(0)
     setCompactSelectedIds([])
+    setSelectionMode(false)
   }, [
     activeMailboxId,
     externalFolder,
@@ -636,7 +614,7 @@ export function MailPage() {
   })
   const notificationItems = isPlainInboxView
     ? messages.data?.pages[0]?.items
-    : inboxProbe.data?.items
+    : inboxProbe.data?.pages[0]?.items
   const autoRefreshing = Boolean(
     publicSettings.data?.mailAutoRefresh && (listAutoRefreshing || inboxProbe.isRefetching)
   )
@@ -872,10 +850,12 @@ export function MailPage() {
     onSuccess: async () => {
       setSelectedId(null)
       setPendingConfirm(null)
-      await qc.invalidateQueries({ queryKey: ["messages"] })
-      await qc.invalidateQueries({ queryKey: ["folders"] })
-      await qc.invalidateQueries({ queryKey: ["mail-stats"] })
-      await qc.invalidateQueries({ queryKey: ["labels"] })
+      await Promise.all([
+        qc.invalidateQueries({ queryKey: ["messages"] }),
+        qc.invalidateQueries({ queryKey: ["folders"] }),
+        qc.invalidateQueries({ queryKey: ["mail-stats"] }),
+        qc.invalidateQueries({ queryKey: ["labels"] }),
+      ])
       toast({ title: "已删除" })
     },
     onError: (error) => toast({ title: "删除失败", description: errorMessage(error) }),
@@ -884,10 +864,12 @@ export function MailPage() {
     mutationFn: ({ id, folder }: { id: string; folder: string }) => api.move(id, folder),
     onSuccess: async () => {
       setSelectedId(null)
-      await qc.invalidateQueries({ queryKey: ["messages"] })
-      await qc.invalidateQueries({ queryKey: ["folders"] })
-      await qc.invalidateQueries({ queryKey: ["mail-stats"] })
-      await qc.invalidateQueries({ queryKey: ["labels"] })
+      await Promise.all([
+        qc.invalidateQueries({ queryKey: ["messages"] }),
+        qc.invalidateQueries({ queryKey: ["folders"] }),
+        qc.invalidateQueries({ queryKey: ["mail-stats"] }),
+        qc.invalidateQueries({ queryKey: ["labels"] }),
+      ])
       toast({ title: "已移动" })
     },
   })
@@ -919,41 +901,6 @@ export function MailPage() {
         description: errorMessage(error),
       }),
   })
-  const reorderFolders = useMutation({
-    mutationFn: (items: { id: string; sortOrder: number }[]) =>
-      api.reorderFolders({
-        mailboxId: activeMailboxId,
-        folderIds: items.map((item) => item.id),
-        folders: items,
-      }),
-    onMutate: async (items) => {
-      await qc.cancelQueries({ queryKey: ["folders", activeMailboxId] })
-      const previous = qc.getQueryData<ListResponse<MailFolder>>(["folders", activeMailboxId])
-      qc.setQueryData<ListResponse<MailFolder>>(["folders", activeMailboxId], (current) => {
-        if (!current?.items) return current
-        const order = new Map(items.map((item) => [item.id, item.sortOrder]))
-        return {
-          ...current,
-          items: current.items
-            .map((item) =>
-              order.has(item.id)
-                ? { ...item, sortOrder: order.get(item.id) || item.sortOrder }
-                : item
-            )
-            .sort(compareMailFolders),
-        }
-      })
-      return { previous }
-    },
-    onError: (error, _items, context) => {
-      if (context?.previous) qc.setQueryData(["folders", activeMailboxId], context.previous)
-      toast({
-        title: "文件夹排序失败",
-        description: errorMessage(error),
-      })
-    },
-    onSettled: () => qc.invalidateQueries({ queryKey: ["folders", activeMailboxId] }),
-  })
   const deleteFolder = useMutation({
     mutationFn: (item: Extract<MailMenuItem, { type: "folder" }>) =>
       api.deleteFolder(item.folderId, activeMailboxId),
@@ -980,8 +927,10 @@ export function MailPage() {
     mutationFn: (item: SendQueueItem) => api.retrySendQueue(item.id),
     onMutate: (item) => setSendQueuePendingId(item.id),
     onSuccess: async () => {
-      await qc.invalidateQueries({ queryKey: ["send-queue"] })
-      await qc.invalidateQueries({ queryKey: ["send-queue-audit"] })
+      await Promise.all([
+        qc.invalidateQueries({ queryKey: ["send-queue"] }),
+        qc.invalidateQueries({ queryKey: ["send-queue-audit"] }),
+      ])
       toast({ title: "已重新加入发送队列" })
     },
     onError: (error) =>
@@ -995,8 +944,10 @@ export function MailPage() {
     mutationFn: (item: SendQueueItem) => api.cancelSendQueue(item.id),
     onMutate: (item) => setSendQueuePendingId(item.id),
     onSuccess: async () => {
-      await qc.invalidateQueries({ queryKey: ["send-queue"] })
-      await qc.invalidateQueries({ queryKey: ["send-queue-audit"] })
+      await Promise.all([
+        qc.invalidateQueries({ queryKey: ["send-queue"] }),
+        qc.invalidateQueries({ queryKey: ["send-queue-audit"] }),
+      ])
       toast({ title: "已取消发送任务" })
     },
     onError: (error) =>
@@ -1013,10 +964,12 @@ export function MailPage() {
       return unread.length
     },
     onSuccess: async (count) => {
-      await qc.invalidateQueries({ queryKey: ["messages"] })
-      await qc.invalidateQueries({ queryKey: ["folders"] })
-      await qc.invalidateQueries({ queryKey: ["mail-stats"] })
-      await qc.invalidateQueries({ queryKey: ["labels"] })
+      await Promise.all([
+        qc.invalidateQueries({ queryKey: ["messages"] }),
+        qc.invalidateQueries({ queryKey: ["folders"] }),
+        qc.invalidateQueries({ queryKey: ["mail-stats"] }),
+        qc.invalidateQueries({ queryKey: ["labels"] }),
+      ])
       toast({
         title: count > 0 ? uiMessage("已标记 {0} 封邮件为已读", [count]) : "当前没有未读邮件",
       })
@@ -1093,6 +1046,7 @@ export function MailPage() {
 
   React.useEffect(() => {
     setCompactSelectedIds([])
+    setSelectionMode(false)
   }, [selectedMailboxId, mailView, folder, selectedLabelId, query, displayMode])
 
   React.useEffect(() => {
@@ -1109,9 +1063,6 @@ export function MailPage() {
         const ctx = new AudioContextCtor()
         mailAudioContextRef.current = ctx
         if (ctx.state === "suspended") void ctx.resume()
-      }
-      if ("Notification" in window && Notification.permission === "default") {
-        void Notification.requestPermission()
       }
     }
     window.addEventListener("pointerdown", unlock, { once: true })
@@ -1172,7 +1123,7 @@ export function MailPage() {
       tabIndex: 0,
     })
     playIncomingMailSound(mailAudioContextRef)
-    if ("Notification" in window && Notification.permission === "granted") {
+    if (desktopNotificationsEnabled()) {
       const notification = new Notification(uiText(title), {
         body: uiText(description),
         tag: `lanqin-mail-${activeMailboxId}`,
@@ -1188,13 +1139,15 @@ export function MailPage() {
   React.useEffect(() => {
     const events = new EventSource("/api/events", { withCredentials: true })
     events.addEventListener("sync", () => {
+      qc.invalidateQueries({ queryKey: ["send-queue-state"] })
+      qc.invalidateQueries({ queryKey: ["send-queue"] })
       qc.invalidateQueries({ queryKey: ["folders"] })
       qc.invalidateQueries({ queryKey: ["mail-stats"] })
       qc.invalidateQueries({ queryKey: ["labels"] })
-      qc.invalidateQueries({ queryKey: ["mail-notifications"] })
+      qc.invalidateQueries({ queryKey: ["messages", activeMailboxId, "folder", "Inbox"] })
     })
     return () => events.close()
-  }, [qc])
+  }, [qc, activeMailboxId])
 
   React.useEffect(() => {
     if (
@@ -1210,6 +1163,7 @@ export function MailPage() {
 
     let stopped = false
     let inFlight = false
+    const controller = new AbortController()
     const probeFirstPage = async () => {
       if (inFlight) return
       inFlight = true
@@ -1233,30 +1187,46 @@ export function MailPage() {
                 query,
                 messagePageSize,
               ]
-        const nextPage =
-          mailView === "external"
-            ? await api.externalMessages(
-                selectedExternalAccountId,
-                externalFolder,
-                "",
-                query,
-                messagePageSize
-              )
-            : mailView === "starred"
-              ? await api.starredMessages(query, "", activeMailboxId, messagePageSize)
-              : mailView === "label"
-                ? await api.labelMessages(
-                    selectedLabelId,
+        await refreshMailFirstPage(
+          qc,
+          queryKey,
+          () =>
+            mailView === "external"
+              ? api.externalMessages(
+                  selectedExternalAccountId,
+                  externalFolder,
+                  "",
+                  query,
+                  messagePageSize,
+                  controller.signal
+                )
+              : mailView === "starred"
+                ? api.starredMessages(
                     query,
                     "",
                     activeMailboxId,
-                    messagePageSize
+                    messagePageSize,
+                    controller.signal
                   )
-                : await api.messages(folder, query, "", activeMailboxId, messagePageSize)
-        const current = qc.getQueryData<InfiniteData<MailListResponse>>(queryKey)
-        if (current?.pages[0] && JSON.stringify(current.pages[0]) !== JSON.stringify(nextPage)) {
-          await qc.invalidateQueries({ queryKey, exact: true })
-        }
+                : mailView === "label"
+                  ? api.labelMessages(
+                      selectedLabelId,
+                      query,
+                      "",
+                      activeMailboxId,
+                      messagePageSize,
+                      controller.signal
+                    )
+                  : api.messages(
+                      folder,
+                      query,
+                      "",
+                      activeMailboxId,
+                      messagePageSize,
+                      controller.signal
+                    ),
+          controller.signal
+        )
       } catch {
         // A transient probe failure should not replace the currently displayed mailbox data.
       } finally {
@@ -1272,6 +1242,7 @@ export function MailPage() {
     const timer = window.setInterval(() => void probeFirstPage(), mailRefreshInterval)
     return () => {
       stopped = true
+      controller.abort()
       window.clearInterval(timer)
       setListAutoRefreshing(false)
     }
@@ -1337,15 +1308,23 @@ export function MailPage() {
       )
     : scheduledItems
   const sendQueueItems = sendQueue.data?.items || []
-  const sendQueueCount = sendQueueItems.filter(
-    (item) => item.status === "failed" || item.status === "queued" || item.status === "sending"
-  ).length
+  const sendQueueCount = (sendQueueState.data?.queued || 0) + (sendQueueState.data?.failed || 0)
+  React.useEffect(() => {
+    void qc.invalidateQueries({ queryKey: ["send-queue", activeMailboxId] })
+  }, [
+    sendQueueState.data?.queued,
+    sendQueueState.data?.sending,
+    sendQueueState.data?.failed,
+    activeMailboxId,
+    qc,
+  ])
   const visibleSendQueueItems = sendQueueItems
   const includeStarredView =
     selectedMailboxOwned ||
     selectedMailbox?.shareScope === "all" ||
     !!selectedMailbox?.shareIncludesStarred
-  const mailMenuItems = buildMailMenuItems(
+  const personalFolderOrder = useMailFolderOrder(user?.id || "")
+  const defaultMailMenuItems = buildMailMenuItems(
     folders.data?.items || [],
     starredCount,
     includeStarredView,
@@ -1354,6 +1333,11 @@ export function MailPage() {
     canScheduleSelectedMailbox,
     canViewSendQueue ? sendQueueCount : 0,
     canViewSendQueue
+  )
+  const mailMenuItems = applyMailFolderOrder(
+    defaultMailMenuItems,
+    personalFolderOrder.order,
+    sidebarOrderKey
   )
   const externalAccountItems = externalImapEnabled ? externalMailAccounts.data?.items || [] : []
   const externalFolderItems = externalImapEnabled ? externalFolders.data?.items || [] : []
@@ -1390,6 +1374,10 @@ export function MailPage() {
     !!messagePages[messagePageIndex + 1] || !!currentMessagePage?.nextCursor
   const messagePageLoading =
     mailView === "external" ? externalMessages.isFetchingNextPage : messages.isFetchingNextPage
+  function toggleSelectionMode() {
+    setSelectionMode((current) => !current)
+    setCompactSelectedIds([])
+  }
   function toggleCompactSelectAll(checked: boolean) {
     setCompactSelectedIds(checked ? visibleMessageIds : [])
   }
@@ -1441,6 +1429,10 @@ export function MailPage() {
   }
   async function runBulkAction(action: BulkAction) {
     if (!canOrganizeSelectedMailbox) return
+    const selectedMessages = visibleMessages.filter((message) =>
+      compactSelectedIds.includes(message.id)
+    )
+    if (!mailBulkActions(selectedMessages, mailView === "starred").includes(action)) return
     const ids = compactSelectedIds.filter((id) => visibleMessageIds.includes(id))
     if (ids.length === 0) return
     if (action === "delete") {
@@ -1468,12 +1460,20 @@ export function MailPage() {
       } else if (action === "delete") {
         await runWithConcurrency(ids, 4, (id) => api.delete(id))
       } else {
-        const target = action === "archive" ? "Archive" : action === "trash" ? "Trash" : "Spam"
+        const target =
+          action === "unarchive"
+            ? "Inbox"
+            : action === "archive"
+              ? "Archive"
+              : action === "trash"
+                ? "Trash"
+                : "Spam"
         await runWithConcurrency(ids, 4, (id) => api.move(id, target))
       }
       if (selectedId && ids.includes(selectedId)) setSelectedId(null)
       setCompactSelectedIds([])
       setPendingConfirm(null)
+      setSelectionMode(false)
       await refreshMailData()
       toast({ title: uiMessage("已处理 {0} 封邮件", [ids.length]) })
     } catch (error) {
@@ -1600,10 +1600,34 @@ export function MailPage() {
     setSidebarContextMenu(null)
   }
   function activateSidebarItem(item: MailMenuItem) {
+    cancelFolderPreload()
     if (item.type === "starred") openStarred()
     else if (item.type === "scheduled") openScheduled()
     else if (item.type === "sendQueue") openSendQueue()
     else openFolder(item.folderName)
+  }
+  function cancelFolderPreload() {
+    if (folderPreloadTimer.current) clearTimeout(folderPreloadTimer.current)
+    folderPreloadTimer.current = null
+  }
+  function preloadSidebarItem(item: MailMenuItem) {
+    cancelFolderPreload()
+    if (!activeMailboxId || !canReadMail || !sharedSelectionReady || draggingFolderId) return
+    if (item.type !== "folder" && item.type !== "starred") return
+    folderPreloadTimer.current = setTimeout(
+      () =>
+        void qc.prefetchInfiniteQuery(
+          mailMessagesQuery(
+            activeMailboxId,
+            item.type === "starred" ? "starred" : "folder",
+            item.type === "folder" ? item.folderName : folder,
+            "",
+            query,
+            messagePageSize
+          )
+        ),
+      120
+    )
   }
   function openExternalFolder(account: ExternalImapAccount, folderName = "INBOX") {
     setSelectedExternalAccountId(account.id)
@@ -1630,35 +1654,23 @@ export function MailPage() {
       openExternalFolder(account, "INBOX")
     }
   }
-  function reorderCustomFolder(draggedId: string, target: FolderDropTarget) {
-    if (!canOrganizeSelectedMailbox || reorderFolders.isPending) return
-    const foldersByID = new Map((folders.data?.items || []).map((item) => [item.id, item]))
-    const dragged = foldersByID.get(draggedId)
-    if (!dragged || !isCustomMailFolder(dragged)) return
-    const menuWithoutDragged = mailMenuItems.filter(
-      (item) => !(item.type === "folder" && item.folderId === draggedId)
-    )
-    let insertIndex = menuWithoutDragged.length
-    if (target.edge !== "end") {
-      const targetIndex = menuWithoutDragged.findIndex((item) => item.key === target.key)
-      if (targetIndex < 0) return
-      insertIndex = target.edge === "before" ? targetIndex : targetIndex + 1
+  async function reorderCustomFolder(draggedId: string, target: FolderDropTarget) {
+    const dragged = mailMenuItems.find((item) => item.key === draggedId)
+    if (!dragged || !personalFolderOrder.ready || personalFolderOrder.pending) return
+    const nextMenu = mailMenuItems.filter((item) => item.key !== draggedId)
+    const index =
+      target.edge === "end"
+        ? nextMenu.length
+        : nextMenu.findIndex((item) => item.key === target.key)
+    if (index < 0) return
+    nextMenu.splice(index + (target.edge === "after" ? 1 : 0), 0, dragged)
+    if (
+      !(await personalFolderOrder.save(
+        mergeMailFolderOrder(personalFolderOrder.order, nextMenu.map(sidebarOrderKey))
+      ))
+    ) {
+      toast({ title: uiText("排序保存失败，请重试"), variant: "destructive" })
     }
-    const draggedMenuItem: MailMenuItem = {
-      type: "folder",
-      key: dragged.id,
-      folderId: dragged.id,
-      folderName: dragged.name,
-      label: folderLabels[dragged.name] ? uiText(folderLabels[dragged.name]) : dragged.name,
-      icon: folderIcons[dragged.role] || <Inbox className="h-4 w-4" />,
-      count: dragged.name === "Drafts" ? dragged.totalCount : dragged.unreadCount,
-      custom: true,
-      order: dragged.sortOrder,
-    }
-    const nextMenu = [...menuWithoutDragged]
-    nextMenu.splice(insertIndex, 0, draggedMenuItem)
-    const nextFolders = assignCustomFolderOrders(nextMenu)
-    reorderFolders.mutate(nextFolders)
   }
   function moveSidebarFolder(item: MailMenuItem, action: "top" | "up" | "down" | "bottom") {
     if (item.type !== "folder" || !item.custom) return
@@ -1693,11 +1705,13 @@ export function MailPage() {
     })
   }
   function handleFolderDragStart(event: React.DragEvent, item: MailMenuItem) {
-    if (item.type !== "folder" || !item.custom || sidebarCollapsed || !canOrganizeSelectedMailbox)
+    if (sidebarCollapsed || !personalFolderOrder.ready || personalFolderOrder.pending) {
+      event.preventDefault()
       return
+    }
     event.dataTransfer.effectAllowed = "move"
-    event.dataTransfer.setData("text/plain", item.folderId)
-    setDraggingFolderId(item.folderId)
+    event.dataTransfer.setData("text/plain", item.key)
+    setDraggingFolderId(item.key)
   }
   function handleFolderDragOver(event: React.DragEvent, item: MailMenuItem) {
     if (!draggingFolderId || item.key === draggingFolderId) return
@@ -1845,8 +1859,8 @@ export function MailPage() {
       <SidebarHeader className={cn("border-b py-3", sidebarCollapsed ? "px-2" : "px-3")}>
         <AccountHeader
           collapsed={sidebarCollapsed}
-          name={me.data?.user.displayName || selectedMailbox?.address || "LanQin"}
-          email={me.data?.user.email || selectedMailbox?.address}
+          name={me.data?.user.displayName || selectedMailbox?.address || "315Mail"}
+          email={me.data?.user.username || me.data?.user.email || selectedMailbox?.address}
           darkMode={darkMode}
           onToggleTheme={() => setDarkMode((value) => !value)}
 
@@ -1889,19 +1903,44 @@ export function MailPage() {
           {!sidebarCollapsed && (
             <div className="flex items-center justify-between px-2 py-1.5">
               <SidebarGroupLabel className="m-0 p-0">{uiText("邮件夹")}</SidebarGroupLabel>
-              {canOrganizeSelectedMailbox && (
+              <div className="flex items-center gap-1">
                 <Button
                   type="button"
                   variant="ghost"
                   size="icon"
-                  className="h-5 w-5"
-                  onClick={() => setFolderDialogOpen(true)}
-                  disabled={!activeMailboxId}
+                  className="h-7 w-7"
+                  title={uiText("邮件夹排序")}
+                  aria-label={uiText("邮件夹排序")}
+                  disabled={
+                    !activeMailboxId ||
+                    !user ||
+                    folders.isLoading ||
+                    !personalFolderOrder.ready ||
+                    personalFolderOrder.pending
+                  }
+                  onClick={() => setFolderSortOpen(true)}
                 >
-                  <Plus className="h-3.5 w-3.5" />
+                  <ArrowUpDown className="h-3.5 w-3.5" />
                 </Button>
-              )}
+                {canOrganizeSelectedMailbox && (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon"
+                    className="h-5 w-5"
+                    onClick={() => setFolderDialogOpen(true)}
+                    disabled={!activeMailboxId}
+                  >
+                    <Plus className="h-3.5 w-3.5" />
+                  </Button>
+                )}
+              </div>
             </div>
+          )}
+          {personalFolderOrder.failed && !sidebarCollapsed && (
+            <Button variant="ghost" size="sm" onClick={() => void personalFolderOrder.retry()}>
+              {uiText("排序加载失败，点击重试")}
+            </Button>
           )}
           <SidebarGroupContent>
             <SidebarMenu>
@@ -1909,10 +1948,7 @@ export function MailPage() {
                 <SidebarMenuItem
                   key={item.key}
                   draggable={
-                    item.type === "folder" &&
-                    item.custom &&
-                    canOrganizeSelectedMailbox &&
-                    !sidebarCollapsed
+                    !sidebarCollapsed && personalFolderOrder.ready && !personalFolderOrder.pending
                   }
                   onDragStart={(event) => handleFolderDragStart(event, item)}
                   onDragOver={(event) => handleFolderDragOver(event, item)}
@@ -1935,15 +1971,8 @@ export function MailPage() {
                     }
                     className={cn(
                       sidebarCollapsed && "justify-center px-0",
-                      item.type === "folder" &&
-                        item.custom &&
-                        canOrganizeSelectedMailbox &&
-                        !sidebarCollapsed &&
-                        "cursor-grab active:cursor-grabbing",
-                      item.type === "folder" &&
-                        item.custom &&
-                        draggingFolderId === item.folderId &&
-                        "opacity-50",
+                      "cursor-default",
+                      draggingFolderId === item.key && "opacity-50",
                       folderDropTarget?.key === item.key && "bg-accent/60",
                       folderDropTarget?.key === item.key &&
                         folderDropTarget.edge === "before" &&
@@ -1953,6 +1982,10 @@ export function MailPage() {
                         "border-b-2 border-b-primary"
                     )}
                     onClick={() => activateSidebarItem(item)}
+                    onMouseEnter={() => preloadSidebarItem(item)}
+                    onFocus={() => preloadSidebarItem(item)}
+                    onMouseLeave={cancelFolderPreload}
+                    onBlur={cancelFolderPreload}
                   >
                     {item.icon}
                     {!sidebarCollapsed && (
@@ -1968,7 +2001,7 @@ export function MailPage() {
                   </SidebarMenuButton>
                 </SidebarMenuItem>
               ))}
-              {!sidebarCollapsed && canOrganizeSelectedMailbox && (
+              {!sidebarCollapsed && (
                 <div
                   className={cn(
                     "mx-2 h-4 rounded-sm border border-dashed border-transparent",
@@ -1987,7 +2020,6 @@ export function MailPage() {
                 />
               )}
             </SidebarMenu>
-            {folders.isLoading && <FolderSkeleton />}
           </SidebarGroupContent>
         </SidebarGroup>
         {externalAccountItems.length > 0 && (
@@ -2055,9 +2087,6 @@ export function MailPage() {
                             </SidebarMenuButton>
                           </SidebarMenuItem>
                         ))}
-                      {!sidebarCollapsed && expanded && externalFolders.isLoading && (
-                        <FolderSkeleton />
-                      )}
                     </React.Fragment>
                   )
                 })}
@@ -2139,7 +2168,9 @@ export function MailPage() {
                             </span>
                           )}
                           {!sidebarCollapsed && labelEditMode && canManageSelectedLabels && (
-                            <button
+                            <Button
+                              variant="ghost"
+                              size="icon"
                               type="button"
                               className="ml-auto flex h-5 w-5 items-center justify-center rounded text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive"
                               onClick={(e) => {
@@ -2150,7 +2181,7 @@ export function MailPage() {
                               aria-label={uiText("删除标签 {0}", [label.name])}
                             >
                               <Trash2 className="h-3.5 w-3.5" />
-                            </button>
+                            </Button>
                           )}
                         </SidebarMenuButton>
                       </SidebarMenuItem>
@@ -2158,7 +2189,7 @@ export function MailPage() {
                   })}
                 {canReadMail &&
                   !sidebarCollapsed &&
-                  !labels.isLoading &&
+                  labels.isSuccess &&
                   labelItems.length === 0 && (
                     <div className="px-2 py-1 text-xs text-muted-foreground">
                       {uiText("暂无标签")}
@@ -2179,7 +2210,14 @@ export function MailPage() {
                   </SidebarMenuItem>
                 )}
               </SidebarMenu>
-              {labels.isLoading && <FolderSkeleton />}
+              {labels.isError && !sidebarCollapsed && (
+                <MailLoadFailure
+                  title={uiText("标签加载失败")}
+                  onRetry={() => void labels.refetch()}
+                  retrying={labels.isFetching}
+                  compact
+                />
+              )}
             </SidebarGroupContent>
           </SidebarGroup>
         )}
@@ -2214,6 +2252,27 @@ export function MailPage() {
     }
   }
 
+  const sharedSelectionFailed = !sharedSelectionReady && (folders.isError || labels.isError)
+  const messageListFailure = currentMessages.isError || sharedSelectionFailed
+  const retryMessages = () => {
+    if (sharedSelectionFailed) {
+      if (folders.isError) void folders.refetch()
+      if (labels.isError) void labels.refetch()
+      return
+    }
+    void currentMessages.refetch()
+  }
+  const messageFailure = messageListFailure ? (
+    <MailLoadFailure
+      title={uiText("邮件列表加载失败")}
+      onRetry={retryMessages}
+      retrying={
+        currentMessages.isFetching ||
+        (sharedSelectionFailed && (folders.isFetching || labels.isFetching))
+      }
+    />
+  ) : null
+
   const contentView = !canAccessMail ? (
     <PermissionEmptyState
       title={uiText("无邮箱前台权限")}
@@ -2226,8 +2285,20 @@ export function MailPage() {
       description={uiText("当前账号可以访问邮箱前台，但未开启邮件查看权限。")}
       onOpenSettings={openSettings}
     />
-  ) : !mailboxList.isLoading && !hasMailboxes ? (
-    <NoMailboxState onOpenSettings={openSettings} />
+  ) : mailboxList.isError && !mailboxList.data ? (
+    <MailLoadFailure
+      title={uiText("邮箱列表加载失败")}
+      onRetry={() => void mailboxList.refetch()}
+      retrying={mailboxList.isFetching}
+    />
+  ) : mailboxList.isSuccess && !hasMailboxes ? (
+    <NoMailboxState onOpenSettings={() => navigate("/profile?tab=mailboxes")} />
+  ) : mailView === "scheduled" && scheduledSends.isError && !scheduledSends.data ? (
+    <MailLoadFailure
+      title={uiText("待发送列表加载失败")}
+      onRetry={() => void scheduledSends.refetch()}
+      retrying={scheduledSends.isFetching}
+    />
   ) : mailView === "scheduled" && canScheduleSelectedMailbox ? (
     <ScheduledSendView
       compact={isMobile || displayMode === "compact"}
@@ -2243,6 +2314,12 @@ export function MailPage() {
       title={uiText("无定时发送权限")}
       description={uiText("当前账号不能查看或管理定时发送任务。")}
       onOpenSettings={openSettings}
+    />
+  ) : mailView === "sendQueue" && sendQueue.isError && !sendQueue.data ? (
+    <MailLoadFailure
+      title={uiText("发送队列加载失败")}
+      onRetry={() => void sendQueue.refetch()}
+      retrying={sendQueue.isFetching}
     />
   ) : mailView === "sendQueue" && canViewSendQueue ? (
     <SendQueueView
@@ -2282,6 +2359,9 @@ export function MailPage() {
     />
   ) : isMobile || displayMode === "compact" ? (
     <CompactMailView
+      selecting={selectionMode}
+      onToggleSelection={toggleSelectionMode}
+      starredView={mailView === "starred"}
       title={viewTitle}
       icon={
         mailView === "label" && selectedLabel ? (
@@ -2300,7 +2380,8 @@ export function MailPage() {
       selectedIds={compactSelectedIds}
       allSelected={compactAllSelected}
       someSelected={compactSomeSelected}
-      loading={mailView === "external" ? externalMessages.isLoading : messages.isLoading}
+      loading={mailboxList.isLoading || currentMessages.isLoading}
+      loadFailure={messageFailure}
       pageIndex={messagePageIndex}
       pageSize={messagePageSize}
       hasPreviousPage={hasPreviousMessagePage}
@@ -2364,15 +2445,16 @@ export function MailPage() {
     <ResizablePanelGroup direction="horizontal" className="min-h-0 flex-1">
       <ResizablePanel defaultSize={32} minSize={24} maxSize={44}>
         <div className="flex h-full min-h-0 flex-col">
-          <div className="flex h-14 shrink-0 items-center justify-between border-b px-5">
+          <div className="flex h-14 shrink-0 items-center justify-between border-b px-4">
             <div className="flex min-w-0 items-center gap-3">
               {canOrganizeSelectedMailbox && (
-                <Checkbox
-                  aria-label={uiText("选择当前页邮件")}
-                  checked={
-                    compactAllSelected ? true : compactSomeSelected ? "indeterminate" : false
-                  }
-                  onCheckedChange={(value) => toggleCompactSelectAll(value === true)}
+                <MailSelectionControl
+                  selecting={selectionMode}
+                  allSelected={compactAllSelected}
+                  someSelected={compactSomeSelected}
+                  disabled={bulkPending || visibleMessages.length === 0}
+                  onToggle={toggleSelectionMode}
+                  onSelectAll={toggleCompactSelectAll}
                 />
               )}
               <div className="min-w-0">
@@ -2401,34 +2483,55 @@ export function MailPage() {
               </div>
             </div>
             {selectedCountOnPage > 0 && canOrganizeSelectedMailbox && (
-              <BulkActionMenu pending={bulkPending} onAction={runBulkAction} />
+              <BulkActionMenu
+                pending={bulkPending}
+                messages={visibleMessages.filter((message) =>
+                  compactSelectedIds.includes(message.id)
+                )}
+                starredView={mailView === "starred"}
+                onAction={runBulkAction}
+              />
             )}
           </div>
-          <ScrollArea key={`mail-page-${messagePageIndex}`} className="min-h-0 flex-1">
-            {(mailView === "external" ? externalMessages.isLoading : messages.isLoading) && (
-              <MessageSkeleton />
-            )}
+          <ScrollArea
+            key={`mail-page-${messagePageIndex}`}
+            className="min-h-0 min-w-0 flex-1 [&>[data-radix-scroll-area-viewport]>div]:!block"
+          >
+            {messageFailure}
+            {(mailboxList.isLoading || currentMessages.isLoading) && <MailListLoading />}
             {visibleMessages.map((m) => (
               <MessageRow
                 key={m.id}
                 message={m}
+                starredView={mailView === "starred"}
+                selecting={selectionMode}
                 active={selectedId === m.id}
                 checked={compactSelectedIds.includes(m.id)}
                 scheduled={scheduledDraftIds.has(m.id)}
                 onCheckedChange={(checked) => toggleCompactSelect(m.id, checked)}
-                onClick={() => openMessage(m.id)}
+                onClick={() =>
+                  selectionMode
+                    ? toggleCompactSelect(m.id, !compactSelectedIds.includes(m.id))
+                    : openMessage(m.id)
+                }
                 onContextMenu={(event) => openMessageContextMenu(event, m)}
                 onStar={() => {
                   if (mailView !== "external" || externalMessagesStoredLocally)
                     star.mutate({ id: m.id, starred: !m.isStarred })
                 }}
+                onArchive={() =>
+                  move.mutate({ id: m.id, folder: m.folder === "Archive" ? "Inbox" : "Archive" })
+                }
+                onDelete={() => confirmDeleteMessage(m)}
                 canOrganize={
                   canOrganizeSelectedMailbox &&
                   (mailView !== "external" || externalMessagesStoredLocally)
                 }
               />
             ))}
-            {!(mailView === "external" ? externalMessages.isLoading : messages.isLoading) &&
+            {!mailboxList.isLoading &&
+              !currentMessages.isLoading &&
+              !messageListFailure &&
               visibleMessages.length === 0 && (
                 <div className="p-8 text-center text-sm text-muted-foreground">
                   {uiText(emptyMessage)}
@@ -2496,6 +2599,7 @@ export function MailPage() {
                     )}
                     {(mailView !== "external" || externalMessagesStoredLocally) &&
                       canOrganizeSelectedMailbox &&
+                      mailActionPolicy(selected.folder).archive &&
                       (selected.folder === "Archive" ? (
                         <Button
                           variant="outline"
@@ -2527,7 +2631,7 @@ export function MailPage() {
                 </div>
                 <MessageMetaPanel
                   message={selected}
-                  {...(canManageSelectedLabels
+                  {...(canManageSelectedLabels && mailActionPolicy(selected.folder).labels
                     ? {
                         availableLabels: labelItems,
                         onAddLabel: (label: MailLabel) =>
@@ -2539,7 +2643,7 @@ export function MailPage() {
                     : {})}
                 />
               </div>
-              <ScrollArea className="min-h-0 flex-1">
+              <ScrollArea className="min-h-0 min-w-0 flex-1 [&>[data-radix-scroll-area-viewport]>div]:!block">
                 <div className="p-6">
                   <TranslatableMailBody message={selected} language={language} />
                   {selected.attachments && selected.attachments.length > 0 && (
@@ -2571,7 +2675,7 @@ export function MailPage() {
     <div className="h-svh overflow-hidden bg-background">
       <SidebarProvider className="h-full min-h-0 w-full flex-col">
         {isMobile ? (
-          <div className="flex h-full min-h-0 flex-col">
+          <div className="flex h-full min-h-0 w-full min-w-0 max-w-full flex-col">
             {!selectedId && (
               <header className="flex min-h-14 shrink-0 flex-wrap items-center gap-2 border-b px-3 py-2">
                 <Sheet open={mobileSidebarOpen} onOpenChange={setMobileSidebarOpen}>
@@ -2619,6 +2723,7 @@ export function MailPage() {
                     viewTitle
                   )}
                 </div>
+                <DesktopNotificationButton />
                 {canSendSelectedMailbox && (
                   <Button
                     type="button"
@@ -2649,7 +2754,7 @@ export function MailPage() {
                 )}
               </header>
             )}
-            <section className="flex min-h-0 flex-1 flex-col">{contentView}</section>
+            <section className="flex min-h-0 min-w-0 flex-1 flex-col">{contentView}</section>
           </div>
         ) : (
           <ResizablePanelGroup direction="horizontal" className="h-full min-h-0 w-full">
@@ -2670,6 +2775,7 @@ export function MailPage() {
               <section className="flex h-full min-h-0 flex-col">
                 <header className="flex h-16 shrink-0 items-center justify-between gap-3 border-b px-5">
                   <div className="flex items-center gap-2">
+                    <DesktopNotificationButton />
                     <Button
                       size="icon"
                       variant="ghost"
@@ -2703,19 +2809,20 @@ export function MailPage() {
                       mailView !== "sendQueue" &&
                       (mailView !== "external" || externalMessagesStoredLocally) && (
                         <>
-                          {canOrganizeSelectedMailbox && (
-                            <Button
-                              variant="outline"
-                              size="sm"
-                              disabled={
-                                !activeMailboxId || markAllRead.isPending || unreadCount === 0
-                              }
-                              onClick={() => markAllRead.mutate(allMessages)}
-                            >
-                              <MailCheck className="h-4 w-4" />
-                              {uiText("全部已读")}
-                            </Button>
-                          )}
+                          {canOrganizeSelectedMailbox &&
+                            (mailView !== "folder" || mailActionPolicy(folder).read) && (
+                              <Button
+                                variant="outline"
+                                size="sm"
+                                disabled={
+                                  !activeMailboxId || markAllRead.isPending || unreadCount === 0
+                                }
+                                onClick={() => markAllRead.mutate(allMessages)}
+                              >
+                                <MailCheck className="h-4 w-4" />
+                                {uiText("全部已读")}
+                              </Button>
+                            )}
                           <DropdownMenu>
                             <DropdownMenuTrigger asChild>
                               <Button variant="outline" size="sm">
@@ -2759,6 +2866,11 @@ export function MailPage() {
         )}
       </SidebarProvider>
 
+      <SendCountdown
+        enabled={canSendMail && canReadMail}
+        canUndo={canManageDrafts}
+        mailboxId={activeMailboxId}
+      />
       <ComposeDialog
         mailbox={selectedMailbox}
         open={composeOpen}
@@ -2781,6 +2893,7 @@ export function MailPage() {
           qc.invalidateQueries({ queryKey: ["labels"] })
           qc.invalidateQueries({ queryKey: ["scheduled-sends"] })
           qc.invalidateQueries({ queryKey: ["send-queue"] })
+          qc.invalidateQueries({ queryKey: ["send-queue-state"] })
         }}
       />
       <SendQueueAuditDialog
@@ -2792,6 +2905,7 @@ export function MailPage() {
         }}
       />
       <MessageContextMenu
+        starredView={mailView === "starred"}
         state={messageContextMenu}
         labels={labelItems}
         folders={folders.data?.items || []}
@@ -2814,7 +2928,7 @@ export function MailPage() {
       <SidebarContextMenu
         state={sidebarContextMenu}
         canOrganize={canOrganizeSelectedMailbox}
-        pending={reorderFolders.isPending}
+        pending={false}
         onClose={closeSidebarContextMenu}
         onOpen={(item) => {
           closeSidebarContextMenu()
@@ -2837,6 +2951,27 @@ export function MailPage() {
           confirmDeleteFolder(item)
         }}
       />
+      {folderSortOpen && (
+        <MailFolderSortDialog
+          key={`${user?.id}:${activeMailboxId}`}
+          items={mailMenuItems.map((item) => ({
+            key: sidebarOrderKey(item),
+            label: item.type === "folder" && item.custom ? item.label : uiText(item.label),
+            icon: item.icon,
+          }))}
+          defaultItems={defaultMailMenuItems.map((item) => ({
+            key: sidebarOrderKey(item),
+            label: item.label,
+            icon: item.icon,
+          }))}
+          onSave={(keys) =>
+            personalFolderOrder.save(
+              keys.length ? mergeMailFolderOrder(personalFolderOrder.order, keys) : []
+            )
+          }
+          onClose={() => setFolderSortOpen(false)}
+        />
+      )}
       <CreateFolderDialog
         open={folderDialogOpen}
         pending={createFolder.isPending}
@@ -2857,6 +2992,14 @@ export function MailPage() {
       />
     </div>
   )
+}
+
+function sidebarOrderKey(item: MailMenuItem) {
+  return item.type === "folder"
+    ? item.custom
+      ? `custom:${item.folderName}`
+      : `folder:${item.folderName}`
+    : item.type
 }
 
 function buildMailMenuItems(
@@ -2898,7 +3041,7 @@ function buildMailMenuItems(
     icon: folderIcons[item.role] || <Inbox className="h-4 w-4" />,
     count: item.name === "Drafts" ? item.totalCount : item.unreadCount,
     custom: isCustomMailFolder(item),
-    order: isCustomMailFolder(item) ? item.sortOrder || 100000 : menuAnchorOrder(item.name),
+    order: isCustomMailFolder(item) ? 100000 : menuAnchorOrder(item.name),
   }))
   const starredItem: MailMenuItem = {
     type: "starred",
@@ -2906,7 +3049,7 @@ function buildMailMenuItems(
     label: "星标邮件",
     icon: <Star className="h-4 w-4" />,
     count: starredCount,
-    order: 2000,
+    order: 9000,
   }
   const scheduledItem: MailMenuItem = {
     type: "scheduled",
@@ -2922,7 +3065,7 @@ function buildMailMenuItems(
     label: "发送队列",
     icon: <History className="h-4 w-4" />,
     count: sendQueueCount,
-    order: 4000,
+    order: 6000,
   }
   const specialItems: MailMenuItem[] = includeStarred ? [starredItem] : []
   if (includeScheduled) specialItems.push(scheduledItem)
@@ -2941,94 +3084,55 @@ function isCustomMailFolder(folder: Pick<MailFolder, "name" | "id">) {
   )
 }
 
-function compareMailFolders(a: MailFolder, b: MailFolder) {
-  return (
-    (isCustomMailFolder(a) ? a.sortOrder || 100000 : menuAnchorOrder(a.name)) -
-      (isCustomMailFolder(b) ? b.sortOrder || 100000 : menuAnchorOrder(b.name)) ||
-    a.name.localeCompare(b.name)
-  )
-}
-
-function assignCustomFolderOrders(items: MailMenuItem[]) {
-  const out: { id: string; sortOrder: number }[] = []
-  for (let i = 0; i < items.length; i++) {
-    const item = items[i]
-    if (!isCustomMenuFolder(item)) continue
-    let start = 0
-    for (let j = i - 1; j >= 0; j--) {
-      if (!isCustomMenuFolder(items[j])) {
-        start = items[j].order
-        break
-      }
-    }
-    const groupStart = i
-    let groupEnd = i
-    while (groupEnd + 1 < items.length && isCustomMenuFolder(items[groupEnd + 1])) groupEnd++
-    let end = start + (groupEnd - groupStart + 2) * 1000
-    for (let j = groupEnd + 1; j < items.length; j++) {
-      if (!isCustomMenuFolder(items[j])) {
-        end = items[j].order
-        break
-      }
-    }
-    const step = Math.max(1, Math.floor((end - start) / (groupEnd - groupStart + 2)))
-    for (let j = groupStart; j <= groupEnd; j++) {
-      const folder = items[j] as Extract<MailMenuItem, { type: "folder" }>
-      out.push({ id: folder.folderId, sortOrder: start + step * (j - groupStart + 1) })
-    }
-    i = groupEnd
-  }
-  return out
-}
-
-function isCustomMenuFolder(item: MailMenuItem): item is Extract<MailMenuItem, { type: "folder" }> {
-  return item.type === "folder" && item.custom
-}
-
 function menuAnchorOrder(name: string) {
   switch (name) {
     case "Inbox":
       return 1000
-    case "Sent":
-      return 5000
     case "Drafts":
-      return 6000
+      return 2000
+    case "Sent":
+      return 4000
+    case "Trash":
+      return 5000
     case "Archive":
       return 7000
     case "Spam":
       return 8000
-    case "Trash":
-      return 9000
     default:
       return 100000
   }
 }
 
-function FolderSkeleton() {
-  useUiLanguage()
-
+function MailLoadFailure({
+  title,
+  retrying,
+  onRetry,
+  compact = false,
+}: {
+  title: string
+  retrying: boolean
+  onRetry: () => void
+  compact?: boolean
+}) {
   return (
-    <div className="space-y-2 p-2">
-      <Skeleton className="h-8 w-full" />
-      <Skeleton className="h-8 w-4/5" />
-      <Skeleton className="h-8 w-3/4" />
+    <div
+      className={cn(
+        "flex flex-col items-center gap-2 text-center text-sm",
+        compact ? "px-2 py-2" : "p-6"
+      )}
+    >
+      <div role="status" className="text-muted-foreground">
+        {title}
+      </div>
+      <Button size="sm" variant="outline" disabled={retrying} onClick={onRetry}>
+        {uiText(retrying ? "加载中" : "重新加载")}
+      </Button>
     </div>
   )
 }
-function MessageSkeleton() {
-  useUiLanguage()
 
-  return (
-    <div className="space-y-0">
-      {Array.from({ length: 6 }).map((_, i) => (
-        <div className="space-y-2 border-b p-4" key={i}>
-          <Skeleton className="h-4 w-1/2" />
-          <Skeleton className="h-4 w-4/5" />
-          <Skeleton className="h-3 w-full" />
-        </div>
-      ))}
-    </div>
-  )
+function MailListLoading() {
+  return <div aria-busy="true" className="p-8" />
 }
 
 function getEmptyMessage(mailView: MailView, folder: string, total: number) {
@@ -3073,7 +3177,7 @@ function NoMailboxState({ onOpenSettings }: { onOpenSettings: () => void }) {
         </div>
         <Button className="mt-5" onClick={onOpenSettings}>
           <Settings className="h-4 w-4" />
-          {uiText("前往个人中心")}
+          {uiText("创建新邮箱")}
         </Button>
       </div>
     </div>
@@ -3146,8 +3250,8 @@ function ScheduledSendView({
           </div>
         </div>
       </div>
-      <ScrollArea className="min-h-0 flex-1">
-        {loading && <ScheduledSendSkeleton />}
+      <ScrollArea className="min-h-0 min-w-0 flex-1 max-md:[&>[data-radix-scroll-area-viewport]>div]:!block">
+        {loading && <MailListLoading />}
         {!loading && items.length === 0 && (
           <div className="p-8 text-center text-sm text-muted-foreground">{empty}</div>
         )}
@@ -3162,22 +3266,6 @@ function ScheduledSendView({
             />
           ))}
       </ScrollArea>
-    </div>
-  )
-}
-
-function ScheduledSendSkeleton() {
-  useUiLanguage()
-
-  return (
-    <div className="space-y-0">
-      {Array.from({ length: 4 }).map((_, index) => (
-        <div className="space-y-3 border-b p-4" key={index}>
-          <Skeleton className="h-4 w-1/2" />
-          <Skeleton className="h-3 w-3/4" />
-          <Skeleton className="h-8 w-32" />
-        </div>
-      ))}
     </div>
   )
 }
@@ -3459,8 +3547,8 @@ function SendQueueView({
           </div>
         )}
       </div>
-      <ScrollArea className="min-h-0 flex-1">
-        {loading && <ScheduledSendSkeleton />}
+      <ScrollArea className="min-h-0 min-w-0 flex-1 max-md:[&>[data-radix-scroll-area-viewport]>div]:!block">
+        {loading && <MailListLoading />}
         {!loading && items.length === 0 && (
           <div className="flex min-h-52 flex-col items-center justify-center px-6 py-10 text-center">
             <div className="mb-3 flex h-10 w-10 items-center justify-center rounded-full bg-muted text-muted-foreground">
@@ -3537,17 +3625,17 @@ function SendQueueRow({
     <div
       className={cn(
         "border-b transition-colors hover:bg-accent/30",
-        mobile ? "px-4 py-4" : dense ? "px-5 py-2.5" : "px-5 py-3.5"
+        mobile ? "min-w-0 px-3 py-3" : dense ? "px-5 py-2.5" : "px-5 py-3.5"
       )}
     >
       <div
         className={cn(
-          "gap-4 space-y-3 xl:grid xl:grid-cols-[120px_minmax(260px,1.5fr)_minmax(180px,0.75fr)_190px_104px] xl:items-center xl:space-y-0"
+          "min-w-0 gap-4 space-y-2 sm:space-y-3 xl:grid xl:grid-cols-[120px_minmax(260px,1.5fr)_minmax(180px,0.75fr)_190px_104px] xl:items-center xl:space-y-0"
         )}
       >
         <div className="flex items-center justify-between gap-3">
           <SendQueueStatusBadge status={item.status} />
-          <span className="text-xs text-muted-foreground xl:hidden">
+          <span className="min-w-0 text-right text-xs text-muted-foreground xl:hidden">
             {formatDateTime(item.updatedAt || item.createdAt)}
           </span>
         </div>
@@ -3577,14 +3665,18 @@ function SendQueueRow({
           <div className="mt-1 text-muted-foreground">
             {uiText("尝试 {0}/{1}", [item.attemptCount, item.maxAttempts])}
           </div>
-          {item.nextAttemptAt && (
-            <div
-              className="mt-1 truncate text-muted-foreground"
-              title={formatDateTime(item.nextAttemptAt)}
-            >
-              {uiText("下次 {0}", [formatDateTime(item.nextAttemptAt)])}
-            </div>
-          )}
+          {item.nextAttemptAt &&
+            (item.status === "queued" ||
+              (item.status === "failed" &&
+                item.attemptCount < item.maxAttempts &&
+                failure !== "sender address is not authorized")) && (
+              <div
+                className="mt-1 truncate text-muted-foreground"
+                title={formatDateTime(item.nextAttemptAt)}
+              >
+                {uiText("下次 {0}", [formatDateTime(item.nextAttemptAt)])}
+              </div>
+            )}
         </div>
         <div className="hidden min-w-0 text-xs xl:block">
           <div className="font-medium text-foreground">
@@ -3778,16 +3870,19 @@ function datetimeLocalToISO(value: string) {
   return Number.isNaN(date.getTime()) ? "" : date.toISOString()
 }
 
-type BulkAction = "read" | "unread" | "star" | "unstar" | "archive" | "trash" | "spam" | "delete"
-
 function BulkActionMenu({
   pending,
+  messages,
+  starredView = false,
   onAction,
 }: {
   pending: boolean
+  messages: MailMessage[]
+  starredView?: boolean
   onAction: (action: BulkAction) => void
 }) {
   useUiLanguage()
+  const actions = mailBulkActions(messages, starredView)
 
   return (
     <DropdownMenu>
@@ -3797,21 +3892,44 @@ function BulkActionMenu({
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
-        <DropdownMenuItem onSelect={() => onAction("read")}>{uiText("标为已读")}</DropdownMenuItem>
-        <DropdownMenuItem onSelect={() => onAction("unread")}>
-          {uiText("标为未读")}
-        </DropdownMenuItem>
-        <DropdownMenuItem onSelect={() => onAction("star")}>{uiText("添加星标")}</DropdownMenuItem>
-        <DropdownMenuItem onSelect={() => onAction("unstar")}>
-          {uiText("取消星标")}
-        </DropdownMenuItem>
-        <DropdownMenuItem onSelect={() => onAction("archive")}>{uiText("归档")}</DropdownMenuItem>
-        <DropdownMenuItem onSelect={() => onAction("trash")}>
-          {uiText("移入回收站")}
-        </DropdownMenuItem>
-        <DropdownMenuItem onSelect={() => onAction("spam")}>
-          {uiText("移入垃圾邮件")}
-        </DropdownMenuItem>
+        {actions.includes("read") && (
+          <DropdownMenuItem onSelect={() => onAction("read")}>
+            {uiText("标为已读")}
+          </DropdownMenuItem>
+        )}
+        {actions.includes("unread") && (
+          <DropdownMenuItem onSelect={() => onAction("unread")}>
+            {uiText("标为未读")}
+          </DropdownMenuItem>
+        )}
+        {actions.includes("star") && (
+          <DropdownMenuItem onSelect={() => onAction("star")}>
+            {uiText("添加星标")}
+          </DropdownMenuItem>
+        )}
+        {actions.includes("unstar") && (
+          <DropdownMenuItem onSelect={() => onAction("unstar")}>
+            {uiText("取消星标")}
+          </DropdownMenuItem>
+        )}
+        {actions.includes("archive") && (
+          <DropdownMenuItem onSelect={() => onAction("archive")}>{uiText("归档")}</DropdownMenuItem>
+        )}
+        {actions.includes("unarchive") && (
+          <DropdownMenuItem onSelect={() => onAction("unarchive")}>
+            {uiText("取消归档")}
+          </DropdownMenuItem>
+        )}
+        {actions.includes("trash") && (
+          <DropdownMenuItem onSelect={() => onAction("trash")}>
+            {uiText("移入回收站")}
+          </DropdownMenuItem>
+        )}
+        {actions.includes("spam") && (
+          <DropdownMenuItem onSelect={() => onAction("spam")}>
+            {uiText("移入垃圾邮件")}
+          </DropdownMenuItem>
+        )}
         <DropdownMenuItem onSelect={() => onAction("delete")} className="text-destructive">
           {uiText("删除")}
         </DropdownMenuItem>
@@ -3951,6 +4069,7 @@ function SidebarContextMenu({
 }
 
 function MessageContextMenu({
+  starredView = false,
   state,
   labels,
   folders,
@@ -3963,6 +4082,7 @@ function MessageContextMenu({
   onMoveToFolder,
   onToggleLabel,
 }: {
+  starredView?: boolean
   state: MessageContextMenuState | null
   labels: MailLabel[]
   folders: MailFolder[]
@@ -4003,6 +4123,7 @@ function MessageContextMenu({
   const { message } = state
   const position = contextMenuPosition(state.x, state.y)
   const draft = message.folder === "Drafts"
+  const policy = mailActionPolicy(message.folder, starredView)
   const itemClass = "h-auto w-full justify-start rounded-sm px-3 py-2 text-left font-normal"
 
   function item(
@@ -4058,30 +4179,35 @@ function MessageContextMenu({
       {!draft && canOrganize && (
         <>
           <div className="-mx-1 my-1 h-px bg-border" />
-          {item(
-            message.isRead ? uiText("标为未读") : uiText("标为已读"),
-            <MailCheck className="h-4 w-4" />,
-            "read"
-          )}
-          {item(
-            message.isStarred ? uiText("取消星标") : uiText("添加星标"),
-            <Star
-              className={cn("h-4 w-4", message.isStarred && "fill-yellow-400 text-yellow-500")}
-            />,
-            "star"
-          )}
-          {item(
-            message.folder === "Archive" ? uiText("取消归档") : uiText("归档"),
-            <Archive className="h-4 w-4" />,
-            "archive"
-          )}
-          {message.folder !== "Trash" &&
+          {policy.read &&
+            item(
+              message.isRead ? uiText("标为未读") : uiText("标为已读"),
+              <MailCheck className="h-4 w-4" />,
+              "read"
+            )}
+          {policy.star &&
+            item(
+              message.isStarred ? uiText("取消星标") : uiText("添加星标"),
+              <Star
+                className={cn("h-4 w-4", message.isStarred && "fill-yellow-400 text-yellow-500")}
+              />,
+              "star"
+            )}
+          {policy.archive &&
+            item(
+              message.folder === "Archive" ? uiText("取消归档") : uiText("归档"),
+              <Archive className="h-4 w-4" />,
+              "archive"
+            )}
+          {policy.move &&
+            message.folder !== "Trash" &&
             item(uiText("移入回收站"), <Trash2 className="h-4 w-4" />, "trash")}
-          {message.folder !== "Spam" &&
+          {policy.move &&
+            message.folder !== "Spam" &&
             item(uiText("移入垃圾邮件"), <Trash2 className="h-4 w-4" />, "spam")}
         </>
       )}
-      {!draft && canOrganize && movableFolders.length > 0 && (
+      {policy.move && canOrganize && movableFolders.length > 0 && (
         <>
           <div className="-mx-1 my-1 h-px bg-border" />
           <div className="px-3 py-1.5 text-xs font-medium text-muted-foreground">
@@ -4110,7 +4236,7 @@ function MessageContextMenu({
           </div>
         </>
       )}
-      {canManageLabels && labels.length > 0 && (
+      {policy.labels && canManageLabels && labels.length > 0 && (
         <>
           <div className="-mx-1 my-1 h-px bg-border" />
           <div className="px-3 py-1.5 text-xs font-medium text-muted-foreground">
@@ -4249,10 +4375,12 @@ function MailPagination({
   const rangeEnd =
     itemCount > 0 ? Math.min(totalCount ?? Number.MAX_SAFE_INTEGER, rangeStart + itemCount - 1) : 0
   return (
-    <div className="flex min-h-12 shrink-0 items-center justify-between gap-2 border-t bg-background px-3 py-2 text-xs text-muted-foreground">
-      <div className="min-w-0 truncate whitespace-nowrap">
+    <div className="flex min-h-12 shrink-0 flex-wrap items-center justify-between gap-x-3 gap-y-2 border-t bg-background px-3 py-2 text-xs text-muted-foreground">
+      <div className="min-w-0 break-words">
         {typeof totalCount === "number"
-          ? `${rangeStart}–${rangeEnd} / ${totalCount}`
+          ? totalCount === 0
+            ? uiText("共 0 封邮件")
+            : uiText("共 {0} 封 · 本页第 {1}–{2} 封", [totalCount, rangeStart, rangeEnd])
           : uiText("第 {0} 页", [pageNumber])}
       </div>
       <div className="flex shrink-0 items-center gap-1.5">
@@ -4308,6 +4436,9 @@ function MailPagination({
 }
 
 function CompactMailView({
+  selecting,
+  onToggleSelection,
+  starredView,
   title,
   icon,
   messages,
@@ -4317,6 +4448,7 @@ function CompactMailView({
   allSelected,
   someSelected,
   loading,
+  loadFailure,
   pageIndex,
   pageSize,
   hasPreviousPage,
@@ -4355,6 +4487,9 @@ function CompactMailView({
   canDownloadAttachments,
   language,
 }: {
+  selecting: boolean
+  onToggleSelection: () => void
+  starredView?: boolean
   title: string
   icon?: React.ReactNode
   messages: MailMessage[]
@@ -4364,6 +4499,7 @@ function CompactMailView({
   allSelected: boolean
   someSelected: boolean
   loading: boolean
+  loadFailure: React.ReactNode
   pageIndex: number
   pageSize: MailPageSize
   hasPreviousPage: boolean
@@ -4414,6 +4550,7 @@ function CompactMailView({
   if (selectedId) {
     return (
       <CompactMessageDetail
+        starredView={starredView}
         selected={selected}
         threadMessages={threadMessages}
         loading={detailLoading}
@@ -4442,14 +4579,17 @@ function CompactMailView({
   }
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col bg-background">
+    <div className="flex min-h-0 w-full min-w-0 flex-1 flex-col bg-background">
       <div className="flex min-h-12 shrink-0 items-center justify-between gap-2 border-b px-3 sm:px-4">
         <div className="flex min-w-0 flex-1 items-center gap-3">
           {canOrganize && (
-            <Checkbox
-              aria-label={uiText("选择当前页邮件")}
-              checked={allSelected ? true : someSelected ? "indeterminate" : false}
-              onCheckedChange={(value) => onSelectAll(value === true)}
+            <MailSelectionControl
+              selecting={selecting}
+              allSelected={allSelected}
+              someSelected={someSelected}
+              disabled={bulkPending || messages.length === 0}
+              onToggle={onToggleSelection}
+              onSelectAll={onSelectAll}
             />
           )}
           <div className="flex min-w-0 items-center gap-2 text-base font-semibold">
@@ -4463,7 +4603,14 @@ function CompactMailView({
               <span className="hidden text-sm text-muted-foreground min-[380px]:inline">
                 {uiText("已选 {0} 封", [selectedIds.length])}
               </span>
-              {canOrganize && <BulkActionMenu pending={bulkPending} onAction={onBulkAction} />}
+              {canOrganize && (
+                <BulkActionMenu
+                  pending={bulkPending}
+                  messages={messages.filter((message) => selectedIds.includes(message.id))}
+                  starredView={starredView}
+                  onAction={onBulkAction}
+                />
+              )}
             </>
           ) : (
             <div className="text-sm text-muted-foreground">
@@ -4474,23 +4621,35 @@ function CompactMailView({
           )}
         </div>
       </div>
-      <ScrollArea key={`compact-mail-page-${pageIndex}`} className="min-h-0 flex-1">
-        {loading && <MessageSkeleton />}
+      <ScrollArea
+        key={`compact-mail-page-${pageIndex}`}
+        className="min-h-0 min-w-0 flex-1 [&>[data-radix-scroll-area-viewport]>div]:!block"
+      >
+        {loadFailure}
+        {loading && <MailListLoading />}
         {messages.map((message) => (
           <CompactMessageRow
             key={message.id}
             message={message}
+            starredView={starredView}
+            selecting={selecting}
             active={selectedId === message.id}
             checked={selectedIds.includes(message.id)}
             scheduled={scheduledDraftIds.has(message.id)}
             onCheckedChange={(checked) => onToggleSelected(message.id, checked)}
-            onClick={() => onSelect(message.id)}
+            onClick={() =>
+              selecting
+                ? onToggleSelected(message.id, !selectedIds.includes(message.id))
+                : onSelect(message.id)
+            }
             onContextMenu={(event) => onContextMenu(event, message)}
             onStar={() => onStar(message)}
+            onArchive={() => onArchive(message)}
+            onDelete={() => onDelete(message)}
             canOrganize={canOrganize}
           />
         ))}
-        {!loading && messages.length === 0 && (
+        {!loading && !loadFailure && messages.length === 0 && (
           <div className="p-8 text-center text-sm text-muted-foreground">
             {uiText(emptyMessage)}
           </div>
@@ -4513,6 +4672,7 @@ function CompactMailView({
 }
 
 function CompactMessageDetail({
+  starredView = false,
   selected,
   threadMessages,
   loading,
@@ -4537,6 +4697,7 @@ function CompactMessageDetail({
   canDownloadAttachments,
   language,
 }: {
+  starredView?: boolean
   selected?: MailMessage
   threadMessages: MailMessage[]
   loading: boolean
@@ -4563,8 +4724,9 @@ function CompactMessageDetail({
 }) {
   useUiLanguage()
 
+  const policy = mailActionPolicy(selected?.folder || "", starredView)
   return (
-    <div className="flex min-h-0 flex-1 flex-col bg-background">
+    <div className="flex min-h-0 w-full min-w-0 flex-1 flex-col bg-background">
       <div className="shrink-0 border-b px-3 py-2 sm:px-4">
         <div className="flex min-h-10 items-center gap-2 sm:hidden">
           <Button variant="ghost" size="icon" onClick={onBack} aria-label={uiText("返回")}>
@@ -4624,19 +4786,19 @@ function CompactMessageDetail({
                         {uiText("投递时间线")}
                       </DropdownMenuItem>
                     )}
-                    {canOrganize && (
+                    {canOrganize && policy.archive && (
                       <DropdownMenuItem onSelect={() => onArchive(selected)}>
                         <Archive className="h-4 w-4" />
                         {selected.folder === "Archive" ? uiText("取消归档") : uiText("归档")}
                       </DropdownMenuItem>
                     )}
-                    {canOrganize && (
+                    {canOrganize && policy.read && (
                       <DropdownMenuItem onSelect={() => onToggleRead(selected)}>
                         <MailCheck className="h-4 w-4" />
                         {selected.isRead ? uiText("标为未读") : uiText("标为已读")}
                       </DropdownMenuItem>
                     )}
-                    {canOrganize && (
+                    {canOrganize && policy.star && (
                       <DropdownMenuItem onSelect={() => onStar(selected)}>
                         <Star
                           className={cn(
@@ -4693,18 +4855,18 @@ function CompactMessageDetail({
                     {uiText("投递时间线")}
                   </Button>
                 )}
-                {selected && canOrganize && (
+                {selected && canOrganize && policy.archive && (
                   <Button variant="outline" size="sm" onClick={() => onArchive(selected)}>
                     {selected.folder === "Archive" ? uiText("取消归档") : uiText("归档")}
                   </Button>
                 )}
-                {selected && canOrganize && (
+                {selected && canOrganize && policy.read && (
                   <Button variant="outline" size="sm" onClick={() => onToggleRead(selected)}>
                     <MailCheck className="h-4 w-4" />
                     {selected.isRead ? uiText("标为未读") : uiText("标为已读")}
                   </Button>
                 )}
-                {selected && canOrganize && (
+                {selected && canOrganize && policy.star && (
                   <Button variant="outline" size="sm" onClick={() => onStar(selected)}>
                     <Star
                       className={cn(
@@ -4758,14 +4920,14 @@ function CompactMessageDetail({
         </div>
       )}
       {selected && (
-        <ScrollArea className="min-h-0 flex-1">
-          <div className="w-full px-4 py-4 sm:px-8 sm:py-6">
+        <ScrollArea className="min-h-0 min-w-0 flex-1 [&>[data-radix-scroll-area-viewport]>div]:!block">
+          <div className="w-full min-w-0 px-4 py-4 sm:px-8 sm:py-6">
             <div className="space-y-5 border-b pb-5">
               <div className="flex items-start gap-3">
-                <h1 className="min-w-0 flex-1 break-words text-xl font-semibold tracking-tight sm:text-2xl">
+                <h1 className="min-w-0 flex-1 text-xl font-semibold tracking-tight [overflow-wrap:anywhere] sm:text-2xl">
                   {selected.subject}
                 </h1>
-                {canOrganize && (
+                {canOrganize && policy.star && (
                   <Button
                     type="button"
                     variant="ghost"
@@ -4785,7 +4947,7 @@ function CompactMessageDetail({
               </div>
               <MessageMetaPanel
                 message={selected}
-                {...(canManageLabels
+                {...(canManageLabels && policy.labels
                   ? {
                       availableLabels: labels,
                       onAddLabel: (label: MailLabel) => onAddLabel(selected, label),
@@ -4975,6 +5137,8 @@ function shouldOfferMessageTranslation(text: string, language: Language) {
 
 function CompactMessageRow({
   message,
+  starredView,
+  selecting,
   active,
   checked,
   scheduled,
@@ -4982,9 +5146,13 @@ function CompactMessageRow({
   onClick,
   onContextMenu,
   onStar,
+  onArchive,
+  onDelete,
   canOrganize,
 }: {
   message: MailMessage
+  starredView?: boolean
+  selecting?: boolean
   active: boolean
   checked: boolean
   scheduled?: boolean
@@ -4992,6 +5160,8 @@ function CompactMessageRow({
   onClick: () => void
   onContextMenu: (event: React.MouseEvent) => void
   onStar: () => void
+  onArchive: () => void
+  onDelete: () => void
   canOrganize: boolean
 }) {
   useUiLanguage()
@@ -5004,28 +5174,30 @@ function CompactMessageRow({
       onClick={onClick}
       onContextMenu={onContextMenu}
       className={cn(
-        "cursor-pointer border-b px-3 py-3 text-sm transition-colors hover:bg-accent/50 sm:grid sm:items-center sm:gap-2 sm:px-4 sm:py-2",
+        "min-w-0 cursor-pointer border-b px-3 py-3 text-sm transition-colors hover:bg-accent/50 sm:grid sm:items-center sm:gap-2 sm:px-4 sm:py-2",
         canOrganize
-          ? "sm:grid-cols-[32px_28px_minmax(140px,220px)_minmax(0,1fr)_104px_36px]"
+          ? selecting
+            ? "sm:grid-cols-[32px_28px_minmax(140px,220px)_minmax(0,1fr)_104px_100px]"
+            : "sm:grid-cols-[28px_minmax(140px,220px)_minmax(0,1fr)_104px_100px]"
           : "sm:grid-cols-[28px_minmax(140px,220px)_minmax(0,1fr)_104px]",
         active && "bg-accent",
         !message.isRead && "font-semibold"
       )}
     >
-      <div className="flex gap-3 sm:contents">
-        {canOrganize && (
+      <div className="flex min-w-0 gap-3 sm:contents">
+        {canOrganize && selecting && (
           <Checkbox
             aria-label={uiText("选择邮件")}
             checked={checked}
             onCheckedChange={(value) => onCheckedChange(value === true)}
             onClick={(event) => event.stopPropagation()}
-            className="mt-0.5 shrink-0 sm:mt-0"
+            className="mt-1.5 shrink-0 sm:mt-0"
           />
         )}
         {message.isRead ? (
-          <MailCheck className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground/70 sm:mt-0" />
+          <MailCheck className="mt-1.5 h-4 w-4 shrink-0 text-muted-foreground/70 sm:mt-0" />
         ) : (
-          <Mail className="mt-0.5 h-4 w-4 shrink-0 fill-yellow-200 text-yellow-500 sm:mt-0" />
+          <Mail className="mt-1.5 h-4 w-4 shrink-0 fill-yellow-200 text-yellow-500 sm:mt-0" />
         )}
         <div className="min-w-0 flex-1 sm:contents">
           <div className="flex min-w-0 items-center justify-between gap-2 sm:block">
@@ -5037,29 +5209,19 @@ function CompactMessageRow({
                 {formatDate(message.receivedAt)}
               </span>
               {canOrganize && (
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon"
-                  aria-label={message.isStarred ? uiText("取消星标") : uiText("添加星标")}
-                  className="h-7 w-7 text-muted-foreground hover:text-yellow-500"
-                  onClick={(event) => {
-                    event.stopPropagation()
-                    onStar()
-                  }}
-                >
-                  <Star
-                    className={cn(
-                      "h-4 w-4",
-                      message.isStarred && "fill-yellow-400 text-yellow-500"
-                    )}
-                  />
-                </Button>
+                <MailRowActions
+                  folder={message.folder}
+                  starredView={starredView}
+                  starred={message.isStarred}
+                  onArchive={onArchive}
+                  onDelete={onDelete}
+                  onStar={onStar}
+                />
               )}
             </div>
           </div>
-          <div className="mt-1 flex min-w-0 items-center gap-2 sm:mt-0">
-            <span className="truncate font-medium">{message.subject}</span>
+          <div className="mt-1 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 sm:mt-0 sm:flex-nowrap">
+            <span className="min-w-0 max-w-full truncate font-medium">{message.subject}</span>
             {(message.threadCount || 0) > 1 && (
               <Badge
                 variant="outline"
@@ -5095,7 +5257,7 @@ function CompactMessageRow({
               <Paperclip className="h-3 w-3 shrink-0 text-muted-foreground" />
             )}
           </div>
-          <div className="mt-1 line-clamp-2 text-xs text-muted-foreground sm:hidden">
+          <div className="mt-1 line-clamp-2 text-xs text-muted-foreground [overflow-wrap:anywhere] sm:hidden">
             {message.snippet}
           </div>
         </div>
@@ -5104,19 +5266,15 @@ function CompactMessageRow({
         {formatDate(message.receivedAt)}
       </div>
       {canOrganize && (
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon"
-          aria-label={message.isStarred ? uiText("取消星标") : uiText("添加星标")}
-          className="hidden h-7 w-7 text-muted-foreground hover:text-yellow-500 sm:inline-flex"
-          onClick={(event) => {
-            event.stopPropagation()
-            onStar()
-          }}
-        >
-          <Star className={cn("h-4 w-4", message.isStarred && "fill-yellow-400 text-yellow-500")} />
-        </Button>
+        <MailRowActions
+          folder={message.folder}
+          starredView={starredView}
+          starred={message.isStarred}
+          onArchive={onArchive}
+          onDelete={onDelete}
+          onStar={onStar}
+          className="hidden sm:flex"
+        />
       )}
     </div>
   )
@@ -5491,7 +5649,9 @@ function MessageMetaPanel({
                         style={{ backgroundColor: colors.backgroundColor }}
                       />
                       <span>{label.name}</span>
-                      <button
+                      <Button
+                        variant="ghost"
+                        size="icon"
                         type="button"
                         className="label-badge-delete -mr-0.5 flex h-3.5 w-3.5 items-center justify-center rounded-full opacity-0 transition-opacity hover:bg-muted group-hover/badge:opacity-100"
                         onClick={() => onRemoveLabel(label.id)}
@@ -5499,19 +5659,21 @@ function MessageMetaPanel({
                         aria-label={uiText("移除标签 {0}", [label.name])}
                       >
                         <X className="h-2.5 w-2.5" />
-                      </button>
+                      </Button>
                     </Badge>
                   )
                 })}
                 <DropdownMenu>
                   <DropdownMenuTrigger asChild>
-                    <button
+                    <Button
+                      variant="ghost"
+                      size="icon"
                       type="button"
                       className="inline-flex h-[22px] w-[22px] shrink-0 items-center justify-center rounded-md border text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
                       aria-label={uiText("添加标签")}
                     >
                       <Plus className="h-3 w-3" />
-                    </button>
+                    </Button>
                   </DropdownMenuTrigger>
                   <DropdownMenuContent align="start" className="w-48">
                     {availableLabels.length === 0 && (
@@ -5584,6 +5746,8 @@ function AddressList({ values, empty = "无" }: { values: string[]; empty?: stri
 
 function MessageRow({
   message,
+  starredView,
+  selecting,
   active,
   checked,
   scheduled,
@@ -5591,9 +5755,13 @@ function MessageRow({
   onClick,
   onContextMenu,
   onStar,
+  onArchive,
+  onDelete,
   canOrganize,
 }: {
   message: MailMessage
+  starredView?: boolean
+  selecting?: boolean
   active: boolean
   checked: boolean
   scheduled?: boolean
@@ -5601,6 +5769,8 @@ function MessageRow({
   onClick: () => void
   onContextMenu: (event: React.MouseEvent) => void
   onStar: () => void
+  onArchive: () => void
+  onDelete: () => void
   canOrganize: boolean
 }) {
   useUiLanguage()
@@ -5619,13 +5789,13 @@ function MessageRow({
       )}
     >
       <div className="flex gap-3">
-        {canOrganize && (
+        {canOrganize && selecting && (
           <Checkbox
             aria-label={uiText("选择邮件")}
             checked={checked}
             onCheckedChange={(value) => onCheckedChange(value === true)}
             onClick={(event) => event.stopPropagation()}
-            className="mt-0.5 shrink-0"
+            className="mt-1.5 shrink-0"
           />
         )}
         <div className="min-w-0 flex-1">
@@ -5635,24 +5805,14 @@ function MessageRow({
             </div>
             <div className="flex shrink-0 items-center gap-1">
               {canOrganize && (
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon"
-                  aria-label={message.isStarred ? uiText("取消星标") : uiText("添加星标")}
-                  className="h-7 w-7 text-muted-foreground hover:text-yellow-500"
-                  onClick={(e) => {
-                    e.stopPropagation()
-                    onStar()
-                  }}
-                >
-                  <Star
-                    className={cn(
-                      "h-4 w-4",
-                      message.isStarred && "fill-yellow-400 text-yellow-500"
-                    )}
-                  />
-                </Button>
+                <MailRowActions
+                  folder={message.folder}
+                  starredView={starredView}
+                  starred={message.isStarred}
+                  onArchive={onArchive}
+                  onDelete={onDelete}
+                  onStar={onStar}
+                />
               )}
               <div className="text-xs text-muted-foreground">{formatDate(message.receivedAt)}</div>
             </div>
@@ -5694,12 +5854,14 @@ function MailLabelBadge({ label }: { label: MailLabel }) {
 
   const colors = generateLabelColor(label.name)
   return (
-    <Badge variant="outline" className="shrink-0 gap-1.5 rounded-md font-normal">
+    <Badge variant="outline" className="max-w-full shrink-0 gap-1.5 rounded-md font-normal">
       <span
         className="h-2 w-2 shrink-0 rounded-full"
         style={{ backgroundColor: colors.backgroundColor }}
       />
-      {label.name}
+      <span className="min-w-0 truncate" title={label.name}>
+        {label.name}
+      </span>
     </Badge>
   )
 }
@@ -5801,10 +5963,13 @@ function ComposeDialog({
   const send = useMutation({
     mutationFn: async (payloads: SendPayload[]) => {
       const sent: MailMessage[] = []
-      for (const payload of payloads) sent.push(await api.send(payload))
+      for (const payload of payloads) {
+        sent.push(await api.send({ ...payload, sendDelaySeconds: 10 }))
+        void qc.invalidateQueries({ queryKey: ["send-queue-state"] })
+      }
       return sent
     },
-    onSuccess: async (_, payloads) => {
+    onSuccess: async (messages, payloads) => {
       if (draftId) {
         try {
           await api.deleteDraft(draftId)
@@ -5812,10 +5977,14 @@ function ComposeDialog({
           // The draft may already have been removed by another client.
         }
       }
-      toast({
-        title:
-          payloads.length > 1 ? uiMessage("已分别发送 {0} 封邮件", [payloads.length]) : "发送成功",
-      })
+      if (!messages.some((message) => message.sendQueueId)) {
+        toast({
+          title:
+            payloads.length > 1
+              ? uiMessage("已分别发送 {0} 封邮件", [payloads.length])
+              : "发送成功",
+        })
+      }
       setFiles([])
       setDraftId("")
       onSent()
@@ -6192,7 +6361,7 @@ function ComposeDialog({
                 className="h-10 min-w-0 flex-none rounded-none border-0 px-0 shadow-none focus-visible:ring-0 sm:flex-1"
               />
             </ComposeField>
-            <MailBodyComposer
+            <MailComposerLoader
               defaultValue={composerText}
               defaultHtml={draft?.html}
               files={files}
@@ -6363,1338 +6532,6 @@ function ScheduleSendDialog({
         </form>
       </DialogContent>
     </Dialog>
-  )
-}
-
-type InsertDialogState = {
-  kind: "link" | "image"
-  selectedText: string
-  url?: string
-  alt?: string
-  editing?: boolean
-}
-type InsertDialogValue = { url: string; text: string; alt: string }
-const composerFontOptions = [
-  "Arial",
-  "Georgia",
-  "Times New Roman",
-  "Courier New",
-  "Microsoft YaHei",
-]
-const composerFontSizeOptions = [
-  ["2", "小号"],
-  ["3", "正文"],
-  ["4", "中号"],
-  ["5", "大号"],
-] as const
-const composerFontSizeValueByKey: Record<string, string> = {
-  "2": "13px",
-  "3": "16px",
-  "4": "20px",
-  "5": "24px",
-}
-const composerTextColors = [
-  ["#111827", "默认"],
-  ["#dc2626", "红色"],
-  ["#2563eb", "蓝色"],
-  ["#16a34a", "绿色"],
-  ["#9333ea", "紫色"],
-] as const
-const composerHighlightColors = [
-  ["transparent", "无高亮"],
-  ["#fef3c7", "黄色"],
-  ["#dcfce7", "绿色"],
-  ["#dbeafe", "蓝色"],
-  ["#fce7f3", "粉色"],
-] as const
-const composerEmojiOptions = [
-  "😀",
-  "😄",
-  "😊",
-  "🙂",
-  "😉",
-  "😍",
-  "😘",
-  "😎",
-  "🤔",
-  "👍",
-  "👏",
-  "🙏",
-  "💪",
-  "🎉",
-  "🔥",
-  "✨",
-  "❤️",
-  "✅",
-  "📌",
-  "📅",
-  "☕",
-  "💡",
-  "🚀",
-  "⭐",
-]
-const composerMenuItemClass =
-  "min-h-9 rounded-md px-3 text-sm transition-colors data-[highlighted]:bg-primary/10 data-[highlighted]:font-semibold data-[highlighted]:text-foreground hover:bg-primary/10 hover:font-semibold hover:text-foreground"
-
-function normalizeFontName(value: string) {
-  const cleaned = value.replace(/["']/g, "").split(",")[0]?.trim() || ""
-  if (!cleaned || cleaned === "默认字体") return ""
-  if (/microsoft yahei/i.test(cleaned) || cleaned.includes("微软雅黑")) return "Microsoft YaHei"
-  const lower = cleaned.toLowerCase()
-  return (
-    composerFontOptions.find((font) => {
-      const option = font.toLowerCase()
-      return lower === option || lower.includes(option) || option.includes(lower)
-    }) || ""
-  )
-}
-
-function normalizeFontSize(value: string) {
-  const cleaned = value.trim().toLowerCase()
-  if (!cleaned) return ""
-  if (composerFontSizeOptions.some(([size]) => size === cleaned)) return cleaned
-  const px = Number(cleaned.replace("px", ""))
-  if (Number.isFinite(px)) {
-    if (px <= 13) return "2"
-    if (px <= 17) return "3"
-    if (px <= 22) return "4"
-    return "5"
-  }
-  if (cleaned.includes("small")) return "2"
-  if (cleaned.includes("large") || cleaned.includes("x-large")) return "5"
-  if (cleaned.includes("medium") || cleaned.includes("normal")) return "3"
-  return ""
-}
-
-function fontLabel(value: string) {
-  const normalized = normalizeFontName(value)
-  if (!normalized) return "默认字体"
-  return normalized === "Microsoft YaHei" ? "微软雅黑" : normalized
-}
-
-function fontSizeLabel(value: string) {
-  const normalized = normalizeFontSize(value) || "3"
-  return composerFontSizeOptions.find(([size]) => size === normalized)?.[1] || "正文"
-}
-
-function normalizeInsertUrl(value: string, kind: InsertDialogState["kind"]) {
-  const trimmed = value.trim()
-  if (!trimmed) return ""
-  const allowed =
-    kind === "image" ? /^(https?:|cid:|data:image\/|\/)/i : /^(https?:|mailto:|tel:|#|\/)/i
-  return allowed.test(trimmed) ? trimmed : `https://${trimmed}`
-}
-
-const ScheduleCardNode = Node.create({
-  name: "scheduleCard",
-  group: "block",
-  atom: true,
-  selectable: true,
-  draggable: false,
-  addAttributes() {
-    return {
-      title: { default: "" },
-      time: { default: "" },
-      duration: { default: "" },
-      reminder: { default: "" },
-      repeat: { default: "" },
-      location: { default: "" },
-      description: { default: "" },
-    }
-  },
-  parseHTML() {
-    return [{ tag: "div[data-schedule-card]" }]
-  },
-  renderHTML({ HTMLAttributes }) {
-    const { title, time, duration, reminder, repeat, location, description } = HTMLAttributes
-    const rows = [
-      ["时间", time],
-      ["持续", duration],
-      ["提醒", reminder],
-      ["重复", repeat],
-      location ? ["位置", location] : undefined,
-      description ? ["描述", description] : undefined,
-    ].filter(Boolean) as string[][]
-    return [
-      "div",
-      mergeAttributes(HTMLAttributes, {
-        "data-schedule-card": "true",
-        style:
-          "border:1px solid #d4d4d8;border-radius:8px;padding:14px 16px;margin:16px 0;background:#fafafa;",
-      }),
-      ["div", { style: "font-weight:600;font-size:16px;margin-bottom:10px;" }, title || "日程"],
-      ...rows.map(([label, value]) => [
-        "div",
-        { style: "margin:6px 0;" },
-        ["span", { style: "color:#71717a;" }, `${label}：`],
-        value,
-      ]),
-    ]
-  },
-})
-
-function composerInitialHtml(defaultValue: string, defaultHtml?: string) {
-  return (
-    sanitizeComposerHtml(defaultHtml !== undefined ? defaultHtml : plainTextToHtml(defaultValue)) ||
-    "<p></p>"
-  )
-}
-
-function composerValueFromEditor(editor: Editor): ComposerValue {
-  const text = editor
-    .getText({ blockSeparator: "\n" })
-    .replace(/\u00a0/g, " ")
-    .trimEnd()
-  const html = sanitizeComposerHtml(editor.getHTML())
-  if (!text.trim() && !htmlContainsMeaningfulContent(html)) return { text: "", html: "" }
-  return { text, html: html || plainTextToHtml(text) }
-}
-
-function editorTextSelection(editor: Editor) {
-  const { from, to, empty } = editor.state.selection
-  if (empty) return ""
-  return editor.state.doc.textBetween(from, to, " ").trim()
-}
-
-function selectedImageAttributes(editor: Editor) {
-  const attrs = editor.getAttributes("image") as { src?: string; alt?: string }
-  return attrs.src ? attrs : null
-}
-
-function scheduleToNodeAttributes(schedule: ScheduleDraft) {
-  const start = parseScheduleStart(schedule)
-  const end = schedule.allDay
-    ? new Date(start.getTime() + 24 * 60 * 60 * 1000)
-    : new Date(start.getTime() + schedule.durationMinutes * 60 * 1000)
-  return {
-    title: schedule.title,
-    time: schedule.allDay
-      ? formatDate(start.toISOString(), "zh-CN")
-      : `${formatDateTime(start.toISOString(), "zh-CN")} - ${formatTimeOnly(end)}`,
-    duration: schedule.allDay ? "全天" : durationLabel(schedule.durationMinutes),
-    reminder: reminderLabel(schedule.reminderMinutes),
-    repeat: repeatLabel(schedule.repeat),
-    location: schedule.location,
-    description: schedule.description,
-  }
-}
-
-function MailBodyComposer({
-  defaultValue,
-  defaultHtml,
-  files,
-  signatureText,
-  maxAttachmentText,
-  onChange,
-  onPickFiles,
-  onRemoveFile,
-}: {
-  defaultValue: string
-  defaultHtml?: string
-  files: File[]
-  signatureText: string
-  maxAttachmentText: string
-  onChange: (value: ComposerValue) => void
-  onPickFiles: (files: File[]) => void
-  onRemoveFile: (index: number) => void
-}) {
-  const [composerLanguage] = useUiLanguage()
-
-  const fileInputRef = React.useRef<HTMLInputElement>(null)
-  const dirtyRef = React.useRef(false)
-  const lastDefaultRef = React.useRef(`${defaultValue}\n${defaultHtml || ""}`)
-  const isMobile = useIsMobile()
-  const [formatOpen, setFormatOpen] = React.useState(() =>
-    typeof window === "undefined" ? true : window.innerWidth >= 768
-  )
-  const [scheduleOpen, setScheduleOpen] = React.useState(false)
-  const [emojiOpen, setEmojiOpen] = React.useState(false)
-  const [insertDialog, setInsertDialog] = React.useState<InsertDialogState | null>(null)
-  const [previewOpen, setPreviewOpen] = React.useState(false)
-  const [empty, setEmpty] = React.useState(!defaultValue.trim())
-  const [selectionVersion, setSelectionVersion] = React.useState(0)
-
-  React.useEffect(() => {
-    setFormatOpen(!isMobile)
-  }, [isMobile])
-
-  const editor = useEditor({
-    extensions: [
-      StarterKit.configure({ link: false }),
-      TextStyle,
-      Color,
-      BackgroundColor,
-      FontFamily,
-      FontSize,
-      LinkExtension.configure({
-        openOnClick: false,
-        enableClickSelection: true,
-        HTMLAttributes: { target: "_blank", rel: "noopener noreferrer" },
-      }),
-      ImageExtension.configure({
-        allowBase64: true,
-        HTMLAttributes: { style: "max-width:100%;height:auto;border-radius:8px;margin:12px 0;" },
-      }),
-      TextAlign.configure({ types: ["heading", "paragraph"] }),
-      Placeholder.configure({ placeholder: () => uiText("输入正文") }),
-      ScheduleCardNode,
-    ],
-    content: composerInitialHtml(defaultValue, defaultHtml),
-    editorProps: {
-      attributes: {
-        class:
-          "mail-html min-h-[240px] min-w-0 flex-1 overflow-y-auto px-4 py-4 text-base leading-7 outline-none sm:min-h-[280px] sm:px-6 sm:py-5",
-        "aria-label": uiText("正文"),
-      },
-      handlePaste(view, event) {
-        const clipboard = event.clipboardData
-        if (!clipboard) return false
-        const html = clipboard.getData("text/html")
-        const text = clipboard.getData("text/plain")
-        if (!html && !text) return false
-        event.preventDefault()
-        const content = html ? sanitizeComposerHtml(html) : plainTextToHtml(text)
-        const container = document.createElement("div")
-        container.innerHTML = content || plainTextToHtml(text)
-        const slice = ProseMirrorDOMParser.fromSchema(view.state.schema).parseSlice(container)
-        view.dispatch(view.state.tr.replaceSelection(slice).scrollIntoView())
-        return true
-      },
-    },
-    onCreate({ editor }) {
-      const next = composerValueFromEditor(editor)
-      onChange(next)
-      setEmpty(!next.text.trim() && !htmlContainsMeaningfulContent(next.html))
-    },
-    onUpdate({ editor }) {
-      dirtyRef.current = true
-      const next = composerValueFromEditor(editor)
-      onChange(next)
-      setEmpty(!next.text.trim() && !htmlContainsMeaningfulContent(next.html))
-    },
-    onSelectionUpdate() {
-      setSelectionVersion((value) => value + 1)
-    },
-    onTransaction() {
-      setSelectionVersion((value) => value + 1)
-    },
-  })
-
-  React.useEffect(() => {
-    if (!editor || editor.isDestroyed) return
-    editor.setOptions({
-      editorProps: {
-        ...editor.options.editorProps,
-        attributes: {
-          ...(editor.options.editorProps.attributes as Record<string, string>),
-          "aria-label": uiText("正文"),
-        },
-      },
-    })
-    editor.view.dispatch(editor.state.tr.setMeta("language", composerLanguage))
-  }, [editor, composerLanguage])
-
-  React.useEffect(() => {
-    if (!editor) return
-    const defaultKey = `${defaultValue}\n${defaultHtml || ""}`
-    if (defaultKey === lastDefaultRef.current) return
-    lastDefaultRef.current = defaultKey
-    if (!dirtyRef.current || editor.isEmpty) {
-      const next =
-        defaultHtml !== undefined
-          ? htmlComposerValue(defaultHtml)
-          : plainTextComposerValue(defaultValue)
-      editor.commands.setContent(next.html || "<p></p>", { emitUpdate: false })
-      onChange(next)
-      setEmpty(!next.text.trim() && !htmlContainsMeaningfulContent(next.html))
-    }
-  }, [editor, defaultValue, defaultHtml, onChange])
-
-  const textStyleAttributes = editor?.getAttributes("textStyle") as
-    { fontFamily?: string; fontSize?: string; color?: string; backgroundColor?: string } | undefined
-  const activeFont = normalizeFontName(textStyleAttributes?.fontFamily || "")
-  const activeFontSize = normalizeFontSize(textStyleAttributes?.fontSize || "") || "3"
-  const activeColor = textStyleAttributes?.color || ""
-  const activeHighlight = textStyleAttributes?.backgroundColor || ""
-  void selectionVersion
-
-  function applyFont(font: string) {
-    editor?.chain().focus().setFontFamily(font).run()
-  }
-
-  function applyFontSize(size: string) {
-    const value = composerFontSizeValueByKey[size]
-    if (value) editor?.chain().focus().setFontSize(value).run()
-  }
-
-  function openInsertDialog(kind: InsertDialogState["kind"]) {
-    if (!editor) return
-    if (kind === "link") {
-      const attrs = editor.getAttributes("link") as { href?: string }
-      setInsertDialog({
-        kind,
-        selectedText: editorTextSelection(editor),
-        url: attrs.href || "",
-        editing: Boolean(attrs.href),
-      })
-      return
-    }
-    const imageAttrs = selectedImageAttributes(editor)
-    setInsertDialog({
-      kind,
-      selectedText: "",
-      url: imageAttrs?.src || "",
-      alt: imageAttrs?.alt || "",
-      editing: Boolean(imageAttrs?.src),
-    })
-  }
-
-  function confirmInsert(value: InsertDialogValue) {
-    if (!editor || !insertDialog) return
-    const url = normalizeInsertUrl(value.url, insertDialog.kind)
-    if (!url) return
-    if (insertDialog.kind === "link") {
-      const text = value.text.trim() || insertDialog.selectedText || value.url.trim()
-      if (editor.state.selection.empty && !insertDialog.editing) {
-        editor
-          .chain()
-          .focus()
-          .insertContent(
-            `<a href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(text)}</a>`
-          )
-          .run()
-      } else {
-        if (value.text.trim() && value.text.trim() !== insertDialog.selectedText)
-          editor.chain().focus().insertContent(escapeHtml(text)).run()
-        editor
-          .chain()
-          .focus()
-          .extendMarkRange("link")
-          .setLink({ href: url, target: "_blank", rel: "noopener noreferrer" })
-          .run()
-      }
-      return
-    }
-    if (insertDialog.editing) {
-      editor.chain().focus().updateAttributes("image", { src: url, alt: value.alt.trim() }).run()
-      return
-    }
-    editor.chain().focus().setImage({ src: url, alt: value.alt.trim() }).run()
-  }
-
-  function insertSignature() {
-    if (!editor || !signatureText.trim()) return
-    editor
-      .chain()
-      .focus()
-      .insertContent(`<p><br></p><p>-- <br>${plainTextToHtmlFragment(signatureText)}</p>`)
-      .run()
-  }
-
-  function insertSchedule(schedule: ScheduleDraft) {
-    if (!editor) return
-    const normalized = normalizeSchedule(schedule)
-    editor
-      .chain()
-      .focus()
-      .insertContent({ type: "scheduleCard", attrs: scheduleToNodeAttributes(normalized) })
-      .run()
-    onPickFiles([scheduleToFile(normalized)])
-  }
-
-  function insertEmoji(emoji: string) {
-    editor?.chain().focus().insertContent(emoji).run()
-    setEmojiOpen(false)
-  }
-
-  function handlePickedFiles(event: React.ChangeEvent<HTMLInputElement>) {
-    const nextFiles = Array.from(event.currentTarget.files || [])
-    if (nextFiles.length > 0) onPickFiles(nextFiles)
-    event.currentTarget.value = ""
-  }
-
-  return (
-    <div className="flex min-h-[330px] min-w-0 flex-auto shrink-0 flex-col bg-background sm:min-h-[420px]">
-      <Input
-        ref={fileInputRef}
-        type="file"
-        multiple
-        className="hidden"
-        onChange={handlePickedFiles}
-      />
-      <div className="flex min-h-11 shrink-0 flex-wrap items-center gap-1 overflow-visible border-b px-3 py-2 sm:px-6">
-        <ToolbarButton
-          label={uiText("撤销")}
-          disabled={!editor?.can().undo()}
-          onClick={() => editor?.chain().focus().undo().run()}
-        >
-          <Undo2 className="h-4 w-4" />
-        </ToolbarButton>
-        <ToolbarButton
-          label={uiText("重做")}
-          disabled={!editor?.can().redo()}
-          onClick={() => editor?.chain().focus().redo().run()}
-        >
-          <Redo2 className="h-4 w-4" />
-        </ToolbarButton>
-        <Separator orientation="vertical" className="mx-2 h-6" />
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              className="h-8 gap-1 rounded-md px-2 font-normal hover:bg-accent hover:shadow-sm"
-              onMouseDown={(event) => event.preventDefault()}
-            >
-              <Plus className="h-4 w-4" />
-              {uiText("插入")}
-              <ChevronDown className="h-3.5 w-3.5" />
-            </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="start">
-            <DropdownMenuItem
-              className={composerMenuItemClass}
-              onSelect={() => fileInputRef.current?.click()}
-            >
-              <Paperclip className="h-4 w-4" />
-              {uiText("附件")}
-            </DropdownMenuItem>
-            <DropdownMenuItem
-              className={composerMenuItemClass}
-              onSelect={() => openInsertDialog("link")}
-            >
-              <Link className="h-4 w-4" />
-              {uiText("链接")}
-            </DropdownMenuItem>
-            <DropdownMenuItem
-              className={composerMenuItemClass}
-              onSelect={() => openInsertDialog("image")}
-            >
-              <Image className="h-4 w-4" />
-              {uiText("图片链接")}
-            </DropdownMenuItem>
-            <DropdownMenuItem
-              className={composerMenuItemClass}
-              onSelect={() => editor?.chain().focus().setHorizontalRule().run()}
-            >
-              <span className="h-4 w-4 border-t border-current" aria-hidden />
-              {uiText("分隔线")}
-            </DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
-        <span className="rounded-md border px-2 py-1 text-xs text-muted-foreground">
-          {uiText("附件 {0}", [maxAttachmentText])}
-        </span>
-        <ToolbarTextButton
-          label={uiText("日程")}
-          icon={<Calendar className="h-4 w-4" />}
-          onClick={() => setScheduleOpen(true)}
-        />
-        <DropdownMenu open={emojiOpen} onOpenChange={setEmojiOpen}>
-          <DropdownMenuTrigger asChild>
-            <Button
-              type="button"
-              variant={emojiOpen ? "secondary" : "ghost"}
-              size="sm"
-              className={cn(
-                "h-8 gap-1.5 rounded-md px-2 font-normal hover:bg-accent hover:shadow-sm",
-                emojiOpen && "border border-primary/30 bg-primary/10 text-primary"
-              )}
-              onMouseDown={(event) => event.preventDefault()}
-            >
-              <Smile className="h-4 w-4" />
-              {uiText("表情")}
-            </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="start" className="w-64 p-2">
-            <div className="grid grid-cols-8 gap-1">
-              {composerEmojiOptions.map((emoji) => (
-                <Button
-                  key={emoji}
-                  type="button"
-                  variant="ghost"
-                  size="icon"
-                  className="h-8 w-8 rounded-md text-lg"
-                  onClick={() => insertEmoji(emoji)}
-                >
-                  {emoji}
-                </Button>
-              ))}
-            </div>
-          </DropdownMenuContent>
-        </DropdownMenu>
-        <ToolbarTextButton
-          label={uiText("格式")}
-          icon={<Type className="h-4 w-4" />}
-          active={formatOpen}
-          onClick={() => setFormatOpen((value) => !value)}
-        />
-        <div className="flex items-center gap-1">
-          <ToolbarTextButton
-            label={uiText("预览")}
-            icon={<Eye className="h-4 w-4" />}
-            active={previewOpen}
-            onClick={() => setPreviewOpen(true)}
-          />
-          <ToolbarTextButton
-            label={uiText("签名")}
-            icon={<Signature className="h-4 w-4" />}
-            onClick={insertSignature}
-            disabled={!signatureText.trim()}
-          />
-        </div>
-      </div>
-      {formatOpen && (
-        <div className="flex min-h-14 shrink-0 flex-wrap items-center gap-1 overflow-visible border-b bg-muted/40 px-3 py-2 sm:px-6">
-          <ToolbarButton
-            label={uiText("清除格式")}
-            disabled={!editor}
-            onClick={() => editor?.chain().focus().unsetAllMarks().clearNodes().run()}
-          >
-            <Eraser className="h-4 w-4" />
-          </ToolbarButton>
-          <Separator orientation="vertical" className="mx-2 h-6" />
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                className={cn(
-                  "h-8 min-w-[112px] justify-between rounded-md border border-transparent px-2 font-normal hover:border-border hover:bg-accent hover:shadow-sm",
-                  activeFont && "border-primary/35 bg-primary/10 text-primary shadow-sm"
-                )}
-                onMouseDown={(event) => event.preventDefault()}
-                disabled={!editor}
-              >
-                <span className="truncate">{uiText(fontLabel(activeFont))}</span>
-                <ChevronDown className="h-3.5 w-3.5" />
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="start">
-              {composerFontOptions.map((font) => (
-                <DropdownMenuItem
-                  key={font}
-                  className={composerMenuItemClass}
-                  onSelect={() => applyFont(font)}
-                >
-                  <Check
-                    className={cn("h-4 w-4", activeFont === font ? "opacity-100" : "opacity-0")}
-                  />
-                  <span style={{ fontFamily: font }}>{font}</span>
-                </DropdownMenuItem>
-              ))}
-            </DropdownMenuContent>
-          </DropdownMenu>
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                className={cn(
-                  "h-8 min-w-[84px] justify-between rounded-md border border-transparent px-2 font-normal hover:border-border hover:bg-accent hover:shadow-sm",
-                  activeFontSize !== "3" && "border-primary/35 bg-primary/10 text-primary shadow-sm"
-                )}
-                onMouseDown={(event) => event.preventDefault()}
-                disabled={!editor}
-              >
-                {uiText(fontSizeLabel(activeFontSize))}
-                <ChevronDown className="h-3.5 w-3.5" />
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="start">
-              {composerFontSizeOptions.map(([size, label]) => (
-                <DropdownMenuItem
-                  key={size}
-                  className={composerMenuItemClass}
-                  onSelect={() => applyFontSize(size)}
-                >
-                  <Check
-                    className={cn("h-4 w-4", activeFontSize === size ? "opacity-100" : "opacity-0")}
-                  />
-                  {uiText(label)}
-                </DropdownMenuItem>
-              ))}
-            </DropdownMenuContent>
-          </DropdownMenu>
-          <Separator orientation="vertical" className="mx-2 h-6" />
-          <ToolbarButton
-            label={uiText("加粗")}
-            active={editor?.isActive("bold")}
-            disabled={!editor}
-            onClick={() => editor?.chain().focus().toggleBold().run()}
-          >
-            <Bold className="h-4 w-4" />
-          </ToolbarButton>
-          <ToolbarButton
-            label={uiText("斜体")}
-            active={editor?.isActive("italic")}
-            disabled={!editor}
-            onClick={() => editor?.chain().focus().toggleItalic().run()}
-          >
-            <Italic className="h-4 w-4" />
-          </ToolbarButton>
-          <ToolbarButton
-            label={uiText("下划线")}
-            active={editor?.isActive("underline")}
-            disabled={!editor}
-            onClick={() => editor?.chain().focus().toggleUnderline().run()}
-          >
-            <Underline className="h-4 w-4" />
-          </ToolbarButton>
-          <ToolbarButton
-            label={uiText("删除线")}
-            active={editor?.isActive("strike")}
-            disabled={!editor}
-            onClick={() => editor?.chain().focus().toggleStrike().run()}
-          >
-            <Strikethrough className="h-4 w-4" />
-          </ToolbarButton>
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon"
-                className={cn(
-                  "h-8 w-8 rounded-md border border-transparent text-muted-foreground hover:border-border hover:bg-accent hover:text-foreground hover:shadow-sm",
-                  activeColor && "border-primary/35 bg-primary/10 text-primary shadow-sm"
-                )}
-                title={uiText("文字颜色")}
-                aria-label={uiText("文字颜色")}
-                onMouseDown={(event) => event.preventDefault()}
-                disabled={!editor}
-              >
-                <Type className="h-4 w-4" />
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="start" className="w-36">
-              {composerTextColors.map(([color, label]) => (
-                <DropdownMenuItem
-                  key={color}
-                  className={composerMenuItemClass}
-                  onSelect={() =>
-                    color === "#111827"
-                      ? editor?.chain().focus().unsetColor().run()
-                      : editor?.chain().focus().setColor(color).run()
-                  }
-                >
-                  <Check
-                    className={cn(
-                      "h-4 w-4",
-                      activeColor === color || (!activeColor && color === "#111827")
-                        ? "opacity-100"
-                        : "opacity-0"
-                    )}
-                  />
-                  <span
-                    className="h-3 w-3 rounded-full border"
-                    style={{ backgroundColor: color }}
-                  />
-                  {uiText(label)}
-                </DropdownMenuItem>
-              ))}
-            </DropdownMenuContent>
-          </DropdownMenu>
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon"
-                className={cn(
-                  "h-8 w-8 rounded-md border border-transparent text-muted-foreground hover:border-border hover:bg-accent hover:text-foreground hover:shadow-sm",
-                  activeHighlight && "border-primary/35 bg-primary/10 text-primary shadow-sm"
-                )}
-                title={uiText("高亮")}
-                aria-label={uiText("高亮")}
-                onMouseDown={(event) => event.preventDefault()}
-                disabled={!editor}
-              >
-                <Highlighter className="h-4 w-4" />
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="start">
-              {composerHighlightColors.map(([color, label]) => (
-                <DropdownMenuItem
-                  key={color}
-                  className={composerMenuItemClass}
-                  onSelect={() =>
-                    color === "transparent"
-                      ? editor?.chain().focus().unsetBackgroundColor().run()
-                      : editor?.chain().focus().setBackgroundColor(color).run()
-                  }
-                >
-                  <Check
-                    className={cn(
-                      "h-4 w-4",
-                      activeHighlight === color || (!activeHighlight && color === "transparent")
-                        ? "opacity-100"
-                        : "opacity-0"
-                    )}
-                  />
-                  <span className="h-3 w-3 rounded-sm border" style={{ backgroundColor: color }} />
-                  {uiText(label)}
-                </DropdownMenuItem>
-              ))}
-            </DropdownMenuContent>
-          </DropdownMenu>
-          <Separator orientation="vertical" className="mx-2 h-6" />
-          <ToolbarButton
-            label={uiText("无序列表")}
-            active={editor?.isActive("bulletList")}
-            disabled={!editor}
-            onClick={() => editor?.chain().focus().toggleBulletList().run()}
-          >
-            <List className="h-4 w-4" />
-          </ToolbarButton>
-          <ToolbarButton
-            label={uiText("有序列表")}
-            active={editor?.isActive("orderedList")}
-            disabled={!editor}
-            onClick={() => editor?.chain().focus().toggleOrderedList().run()}
-          >
-            <ListOrdered className="h-4 w-4" />
-          </ToolbarButton>
-          <ToolbarButton
-            label={uiText("减少缩进")}
-            disabled={!editor?.can().liftListItem("listItem")}
-            onClick={() => editor?.chain().focus().liftListItem("listItem").run()}
-          >
-            <IndentDecrease className="h-4 w-4" />
-          </ToolbarButton>
-          <ToolbarButton
-            label={uiText("增加缩进")}
-            disabled={!editor?.can().sinkListItem("listItem")}
-            onClick={() => editor?.chain().focus().sinkListItem("listItem").run()}
-          >
-            <IndentIncrease className="h-4 w-4" />
-          </ToolbarButton>
-          <Separator orientation="vertical" className="mx-2 h-6" />
-          <ToolbarButton
-            label={uiText("左对齐")}
-            active={editor?.isActive({ textAlign: "left" })}
-            disabled={!editor}
-            onClick={() => editor?.chain().focus().setTextAlign("left").run()}
-          >
-            <AlignLeft className="h-4 w-4" />
-          </ToolbarButton>
-          <ToolbarButton
-            label={uiText("居中")}
-            active={editor?.isActive({ textAlign: "center" })}
-            disabled={!editor}
-            onClick={() => editor?.chain().focus().setTextAlign("center").run()}
-          >
-            <AlignCenter className="h-4 w-4" />
-          </ToolbarButton>
-          <ToolbarButton
-            label={uiText("右对齐")}
-            active={editor?.isActive({ textAlign: "right" })}
-            disabled={!editor}
-            onClick={() => editor?.chain().focus().setTextAlign("right").run()}
-          >
-            <AlignRight className="h-4 w-4" />
-          </ToolbarButton>
-          <ToolbarButton
-            label={uiText("引用")}
-            active={editor?.isActive("blockquote")}
-            disabled={!editor}
-            onClick={() => editor?.chain().focus().toggleBlockquote().run()}
-          >
-            <Quote className="h-4 w-4" />
-          </ToolbarButton>
-          <ToolbarButton
-            label={uiText("代码块")}
-            active={editor?.isActive("codeBlock")}
-            disabled={!editor}
-            onClick={() => editor?.chain().focus().toggleCodeBlock().run()}
-          >
-            <Code2 className="h-4 w-4" />
-          </ToolbarButton>
-        </div>
-      )}
-      <div
-        className={cn(
-          "composer-editor relative flex min-h-[240px] min-w-0 flex-1 border-b focus-within:bg-card/40 sm:min-h-[280px]",
-          "[&_.ProseMirror]:min-h-[240px] [&_.ProseMirror]:w-full [&_.ProseMirror]:flex-1 [&_.ProseMirror]:overflow-y-auto [&_.ProseMirror]:px-4 [&_.ProseMirror]:py-4 [&_.ProseMirror]:text-base [&_.ProseMirror]:leading-7 [&_.ProseMirror]:outline-none sm:[&_.ProseMirror]:min-h-[280px] sm:[&_.ProseMirror]:px-6 sm:[&_.ProseMirror]:py-5",
-          "[&_.ProseMirror_p.is-editor-empty:first-child::before]:pointer-events-none [&_.ProseMirror_p.is-editor-empty:first-child::before]:float-left [&_.ProseMirror_p.is-editor-empty:first-child::before]:h-0 [&_.ProseMirror_p.is-editor-empty:first-child::before]:text-muted-foreground [&_.ProseMirror_p.is-editor-empty:first-child::before]:content-[attr(data-placeholder)]",
-          "[&_.ProseMirror_ul]:list-disc [&_.ProseMirror_ol]:list-decimal [&_.ProseMirror_ul]:pl-6 [&_.ProseMirror_ol]:pl-6 [&_.ProseMirror_blockquote]:border-l-4 [&_.ProseMirror_blockquote]:border-border [&_.ProseMirror_blockquote]:pl-4 [&_.ProseMirror_blockquote]:text-muted-foreground [&_.ProseMirror_pre]:rounded-md [&_.ProseMirror_pre]:bg-muted [&_.ProseMirror_pre]:p-3",
-          empty && "bg-background"
-        )}
-      >
-        <EditorContent editor={editor} className="flex min-h-0 min-w-0 flex-1" />
-      </div>
-      {files.length > 0 && (
-        <div className="border-t px-4 py-3 sm:px-6">
-          <div className="flex flex-wrap gap-2">
-            {files.map((file, index) => (
-              <Badge
-                key={`${file.name}-${file.size}-${index}`}
-                variant="outline"
-                className="h-8 gap-2 rounded-md px-2 font-normal"
-              >
-                <Paperclip className="h-3.5 w-3.5" />
-                <span className="max-w-48 truncate">{file.name}</span>
-                <span className="text-muted-foreground">{formatBytes(file.size)}</span>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon"
-                  className="h-5 w-5 rounded-md"
-                  onClick={() => onRemoveFile(index)}
-                >
-                  <X className="h-3.5 w-3.5" />
-                </Button>
-              </Badge>
-            ))}
-          </div>
-        </div>
-      )}
-      <InsertContentDialog
-        state={insertDialog}
-        onOpenChange={(open) => {
-          if (!open) setInsertDialog(null)
-        }}
-        onConfirm={confirmInsert}
-      />
-      <ScheduleDialog
-        open={scheduleOpen}
-        onOpenChange={setScheduleOpen}
-        onConfirm={(schedule) => {
-          insertSchedule(schedule)
-          setScheduleOpen(false)
-        }}
-      />
-      <Dialog open={previewOpen} onOpenChange={setPreviewOpen}>
-        <DialogContent className="w-[min(92vw,44rem)] max-w-none">
-          <DialogHeader>
-            <DialogTitle>{uiText("邮件预览")}</DialogTitle>
-          </DialogHeader>
-          <div
-            className="mail-html max-h-[60vh] overflow-y-auto rounded-md border bg-background p-5 text-sm leading-7"
-            dangerouslySetInnerHTML={{
-              __html: sanitizeComposerHtml(editor?.getHTML() || "") || "<p></p>",
-            }}
-          />
-        </DialogContent>
-      </Dialog>
-    </div>
-  )
-}
-
-function ToolbarTextButton({
-  label,
-  icon,
-  active,
-  disabled,
-  onClick,
-}: {
-  label: string
-  icon: React.ReactNode
-  active?: boolean
-  disabled?: boolean
-  onClick?: () => void
-}) {
-  useUiLanguage()
-
-  return (
-    <Button
-      type="button"
-      variant={active ? "secondary" : "ghost"}
-      size="sm"
-      className={cn(
-        "h-8 gap-1.5 rounded-md px-2 font-normal transition-all hover:bg-accent hover:text-foreground hover:shadow-sm",
-        active && "border border-primary/30 bg-primary/10 text-primary shadow-sm"
-      )}
-      title={uiText(label)}
-      aria-label={uiText(label)}
-      aria-pressed={active || undefined}
-      onMouseDown={(event) => event.preventDefault()}
-      onClick={onClick}
-      disabled={disabled}
-    >
-      {icon}
-      {uiText(label)}
-    </Button>
-  )
-}
-
-function InsertContentDialog({
-  state,
-  onOpenChange,
-  onConfirm,
-}: {
-  state: InsertDialogState | null
-  onOpenChange: (open: boolean) => void
-  onConfirm: (value: InsertDialogValue) => void
-}) {
-  useUiLanguage()
-
-  const kind = state?.kind || "link"
-  const [url, setUrl] = React.useState("")
-  const [text, setText] = React.useState("")
-  const [alt, setAlt] = React.useState("")
-
-  React.useEffect(() => {
-    if (!state) return
-    setUrl(state.url || "")
-    setText(state.kind === "link" ? state.selectedText : "")
-    setAlt(state.alt || "")
-  }, [state])
-
-  function submit(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    if (!url.trim()) return
-    onConfirm({ url, text, alt })
-    onOpenChange(false)
-  }
-
-  return (
-    <Dialog open={!!state} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-md">
-        <form className="grid gap-4" onSubmit={submit}>
-          <DialogHeader>
-            <DialogTitle>
-              {kind === "link"
-                ? state?.editing
-                  ? uiText("编辑链接")
-                  : uiText("插入链接")
-                : state?.editing
-                  ? uiText("编辑图片")
-                  : uiText("插入图片")}
-            </DialogTitle>
-          </DialogHeader>
-          <div className="grid gap-2">
-            <Label htmlFor="composer-insert-url">
-              {kind === "link" ? uiText("链接地址") : uiText("图片地址")}
-            </Label>
-            <Input
-              id="composer-insert-url"
-              value={url}
-              onChange={(event) => setUrl(event.target.value)}
-              placeholder={
-                kind === "link" ? "https://example.com" : "https://example.com/image.png"
-              }
-              autoFocus
-            />
-          </div>
-          {kind === "link" ? (
-            <div className="grid gap-2">
-              <Label htmlFor="composer-insert-text">{uiText("显示文字")}</Label>
-              <Input
-                id="composer-insert-text"
-                value={text}
-                onChange={(event) => setText(event.target.value)}
-                placeholder={uiText("默认使用链接地址")}
-              />
-            </div>
-          ) : (
-            <div className="grid gap-2">
-              <Label htmlFor="composer-insert-alt">{uiText("替代文字")}</Label>
-              <Input
-                id="composer-insert-alt"
-                value={alt}
-                onChange={(event) => setAlt(event.target.value)}
-                placeholder={uiText("图片说明")}
-              />
-            </div>
-          )}
-          <DialogFooter>
-            <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
-              {uiText("取消")}
-            </Button>
-            <Button type="submit">{state?.editing ? uiText("更新") : uiText("插入")}</Button>
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
-  )
-}
-
-const durationOptions = [
-  { value: "15", label: "15分钟" },
-  { value: "30", label: "30分钟" },
-  { value: "60", label: "1小时" },
-  { value: "120", label: "2小时" },
-  { value: "1440", label: "1天" },
-]
-const reminderOptions = [
-  { value: "0", label: "准时" },
-  { value: "5", label: "5分钟前" },
-  { value: "15", label: "15分钟前" },
-  { value: "30", label: "30分钟前" },
-  { value: "60", label: "1小时前" },
-  { value: "1440", label: "1天前" },
-]
-const repeatOptions = [
-  { value: "none", label: "永不" },
-  { value: "daily", label: "每天" },
-  { value: "weekly", label: "每周" },
-  { value: "monthly", label: "每月" },
-  { value: "yearly", label: "每年" },
-] as const
-
-function ScheduleDialog({
-  open,
-  onOpenChange,
-  onConfirm,
-}: {
-  open: boolean
-  onOpenChange: (open: boolean) => void
-  onConfirm: (schedule: ScheduleDraft) => void
-}) {
-  useUiLanguage()
-
-  const [duration, setDuration] = React.useState("60")
-  const [reminder, setReminder] = React.useState("15")
-  const [repeat, setRepeat] = React.useState<ScheduleDraft["repeat"]>("none")
-  const [allDay, setAllDay] = React.useState(false)
-  const [customDuration, setCustomDuration] = React.useState(false)
-  const [customReminder, setCustomReminder] = React.useState(false)
-  const [lunar, setLunar] = React.useState(false)
-  const defaultStart = open ? defaultScheduleStartValue() : ""
-  const { toast } = useToast()
-
-  function submit(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    const form = new FormData(event.currentTarget)
-    const title = String(form.get("title") || "").trim()
-    if (!title) {
-      toast({ title: "请输入日程主题" })
-      return
-    }
-    const durationMinutes = customDuration
-      ? Number(form.get("customDuration") || 60)
-      : Number(duration)
-    const reminderMinutes = customReminder
-      ? Number(form.get("customReminder") || 15)
-      : Number(reminder)
-    onConfirm({
-      title,
-      start: String(form.get("start") || defaultStart),
-      durationMinutes: Math.max(1, durationMinutes || 60),
-      reminderMinutes: Math.max(0, reminderMinutes || 0),
-      repeat,
-      allDay,
-      customDuration,
-      customReminder,
-      lunar,
-      location: String(form.get("location") || ""),
-      description: String(form.get("description") || ""),
-    })
-    event.currentTarget.reset()
-    setDuration("60")
-    setReminder("15")
-    setRepeat("none")
-    setAllDay(false)
-    setCustomDuration(false)
-    setCustomReminder(false)
-    setLunar(false)
-  }
-
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="w-[min(92vw,36rem)] max-w-none">
-        <DialogHeader>
-          <DialogTitle>{uiText("新建日程")}</DialogTitle>
-        </DialogHeader>
-        <form className="space-y-5" onSubmit={submit}>
-          <Input
-            name="title"
-            placeholder={uiText("输入日程主题")}
-            className="h-11 border-0 border-b px-0 text-lg shadow-none focus-visible:ring-0"
-          />
-          <div className="grid gap-4">
-            <ScheduleRow label={uiText("开始")}>
-              <Input
-                name="start"
-                type={allDay ? "date" : "datetime-local"}
-                defaultValue={allDay ? defaultStart.slice(0, 10) : defaultStart}
-                className="h-11"
-              />
-              <CheckLabel
-                id="schedule-all-day"
-                label={uiText("全天")}
-                checked={allDay}
-                onCheckedChange={setAllDay}
-              />
-            </ScheduleRow>
-            <ScheduleRow label={uiText("持续")}>
-              {customDuration ? (
-                <Input
-                  name="customDuration"
-                  type="number"
-                  min={1}
-                  defaultValue="60"
-                  className="h-11"
-                />
-              ) : (
-                <Select value={duration} onValueChange={setDuration}>
-                  <SelectTrigger className="h-11">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {durationOptions.map((item) => (
-                      <SelectItem key={item.value} value={item.value}>
-                        {uiText(item.label)}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              )}
-              <CheckLabel
-                id="schedule-custom-duration"
-                label={uiText("自定义")}
-                checked={customDuration}
-                onCheckedChange={setCustomDuration}
-              />
-            </ScheduleRow>
-            <ScheduleRow label={uiText("提醒")}>
-              {customReminder ? (
-                <Input
-                  name="customReminder"
-                  type="number"
-                  min={0}
-                  defaultValue="15"
-                  className="h-11"
-                />
-              ) : (
-                <Select value={reminder} onValueChange={setReminder}>
-                  <SelectTrigger className="h-11">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {reminderOptions.map((item) => (
-                      <SelectItem key={item.value} value={item.value}>
-                        {uiText(item.label)}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              )}
-              <CheckLabel
-                id="schedule-custom-reminder"
-                label={uiText("自定义")}
-                checked={customReminder}
-                onCheckedChange={setCustomReminder}
-              />
-            </ScheduleRow>
-            <ScheduleRow label={uiText("重复")}>
-              <Select
-                value={repeat}
-                onValueChange={(value) => setRepeat(value as ScheduleDraft["repeat"])}
-              >
-                <SelectTrigger className="h-11">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {repeatOptions.map((item) => (
-                    <SelectItem key={item.value} value={item.value}>
-                      {uiText(item.label)}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-              <CheckLabel
-                id="schedule-lunar"
-                label={uiText("农历")}
-                checked={lunar}
-                onCheckedChange={setLunar}
-              />
-            </ScheduleRow>
-            <ScheduleRow label={uiText("位置")}>
-              <Input name="location" placeholder={uiText("请输入位置")} className="h-11" />
-            </ScheduleRow>
-            <ScheduleRow label={uiText("描述")}>
-              <Input name="description" placeholder={uiText("输入描述")} className="h-11" />
-            </ScheduleRow>
-          </div>
-          <DialogFooter>
-            <Button type="submit">{uiText("确定")}</Button>
-            <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
-              {uiText("取消")}
-            </Button>
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
-  )
-}
-
-function ScheduleRow({ label, children }: { label: string; children: React.ReactNode }) {
-  useUiLanguage()
-
-  return (
-    <div className="grid gap-2 sm:grid-cols-[3rem_minmax(0,1fr)_5.5rem] sm:items-center">
-      <Label className="text-base font-normal">{uiText(label)}</Label>
-      {children}
-    </div>
-  )
-}
-
-function CheckLabel({
-  id,
-  label,
-  checked,
-  onCheckedChange,
-}: {
-  id: string
-  label: string
-  checked: boolean
-  onCheckedChange: (checked: boolean) => void
-}) {
-  useUiLanguage()
-
-  return (
-    <div className="flex items-center gap-2">
-      <Checkbox
-        id={id}
-        checked={checked}
-        onCheckedChange={(value) => onCheckedChange(value === true)}
-      />
-      <Label htmlFor={id} className="cursor-pointer text-sm font-normal">
-        {uiText(label)}
-      </Label>
-    </div>
-  )
-}
-
-function ToolbarButton({
-  label,
-  children,
-  active,
-  onClick,
-  disabled,
-}: {
-  label: string
-  children: React.ReactNode
-  active?: boolean
-  onClick?: () => void
-  disabled?: boolean
-}) {
-  useUiLanguage()
-
-  return (
-    <Button
-      type="button"
-      variant="ghost"
-      size="icon"
-      className={cn(
-        "h-8 w-8 rounded-md border border-transparent text-muted-foreground transition-all hover:border-border hover:bg-accent hover:text-foreground hover:shadow-sm",
-        active &&
-          "border-primary/35 bg-primary/10 text-primary shadow-sm hover:bg-primary/15 hover:text-primary"
-      )}
-      title={uiText(label)}
-      aria-label={uiText(label)}
-      aria-pressed={active || undefined}
-      onMouseDown={(event) => event.preventDefault()}
-      onClick={onClick}
-      disabled={disabled}
-    >
-      {children}
-    </Button>
   )
 }
 

@@ -1,6 +1,23 @@
 import { exactTranslations } from "@/lib/language"
 
 const knownErrors: Record<string, string> = {
+  该邮箱地址已被占用: "该邮箱已注册，请更换创建",
+  "sender address is not authorized": "发件权限已变化，请检查账号、域名或发件地址",
+  "send attempt interrupted": "发送中断，请先确认对方是否已收到再重试",
+  "restore mailbox before editing": "请先恢复邮箱再修改设置",
+  "change primary login mailbox before release": "登录邮箱不能释放",
+  "cannot release your last usable mailbox": "至少保留一个可用邮箱",
+  "resolve mailbox collection or pending delivery before release":
+    "请先解除统一收件或处理待发送邮件，再释放邮箱",
+  "mailbox is a domain collection target": "请先更换统一收件的目标邮箱",
+  "mailbox retention has expired": "邮箱保留期已结束，无法恢复",
+  "mailbox is not restorable": "邮箱当前无法恢复，请刷新列表",
+  "mailbox domain or owner is disabled": "邮箱域名或账号已停用，无法恢复",
+  "mailbox is not active": "邮箱当前未启用，无法执行此操作",
+  "invalid mailbox management metadata": "请检查邮箱备注、分组和排序设置",
+  "mailbox quota exceeded": "用户总容量已满，请清理邮件或联系管理员",
+  "request is no longer pending": "转移请求已失效，请刷新后重试",
+  "mailbox ownership changed": "邮箱归属已变化，请刷新后重试",
   backup_encryption_invalid: "备份加密设置无效，请检查密码与加密方式",
   backup_encryption_conflict: "备份加密设置已变化，请关闭窗口重新打开后重试",
   backup_encryption_unavailable: "无法读取或保存备份加密设置，请检查服务器加密配置",
@@ -47,16 +64,20 @@ const knownErrors: Record<string, string> = {
   "failed to update remote message": "无法更新远端邮件，请稍后重试",
 }
 
+const knownUiErrors = new Set(Object.values(knownErrors))
+
 /** Keep a safe source message in query state; translate only when rendering it. */
 export function errorMessage(error: unknown, status?: number): string {
   const message = error instanceof Error ? error.message : typeof error === "string" ? error : ""
   if (Object.prototype.hasOwnProperty.call(knownErrors, message)) return knownErrors[message]
+  if (knownUiErrors.has(message)) return message
   if (Object.prototype.hasOwnProperty.call(exactTranslations, message)) return message
   if (status === 401) return "登录会话已失效，请重新登录"
   if (status === 403) return "无权执行此操作"
   if (status === 404) return "请求的内容不存在或无权访问"
   if (status === 409) return "数据已变化，请刷新后重试"
   if (status === 429) return "请求过于频繁，请稍后重试"
+  if (status === 507) return "用户总容量已满，请清理邮件或联系管理员"
   if (status === 400 || status === 422) return "请检查输入内容后重试"
   return "操作未完成，请稍后重试"
 }

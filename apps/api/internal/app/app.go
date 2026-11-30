@@ -24,6 +24,9 @@ import (
 )
 
 type App struct {
+	mailboxLifecycleMu             sync.RWMutex
+	transferWorkerMu               sync.Mutex
+	transferRetryAfter             map[string]time.Time
 	collectionMu                   sync.Mutex
 	cfg                            Config
 	db                             *sql.DB
@@ -45,6 +48,7 @@ type App struct {
 	telegramAPIBaseURL             string
 	messageSearchFTS               bool
 	workerID                       string
+	sendQueueWake                  chan struct{}
 	backupWake                     chan struct{}
 	backupRestoreRequests          chan backupRestoreExecution
 	backupDownloadFile             func(context.Context, storage.Destination, string, string, string, storage.Options, storage.Credentials) (storage.DownloadReceipt, error)
@@ -90,6 +94,7 @@ func New(cfg Config, logger *slog.Logger) (*App, error) {
 
 	a := &App{cfg: cfg, db: db, log: logger, now: time.Now, policy: NewHTMLPolicy(), health: &appHealthState{}, maildirHealth: newMaildirSyncHealthTracker(), telegramAPIBaseURL: defaultTelegramAPIBaseURL, workerID: newID("worker")}
 	a.externalIMAP = a
+	a.sendQueueWake = make(chan struct{}, 1)
 	a.backupWake = make(chan struct{}, 1)
 	a.backupRestoreRequests = make(chan backupRestoreExecution, 1)
 	a.backupDownloadFile = storage.Download
@@ -128,6 +133,10 @@ func New(cfg Config, logger *slog.Logger) (*App, error) {
 		db.Close()
 		return nil, err
 	}
+	if err := a.migrateAccountIdentities(context.Background()); err != nil {
+		db.Close()
+		return nil, err
+	}
 	a.health.schemaInitialized.Store(true)
 	workerCtx, cancel := context.WithCancel(context.Background())
 	a.workerCancel = cancel
@@ -140,6 +149,8 @@ func New(cfg Config, logger *slog.Logger) (*App, error) {
 	a.startWorker(func() { a.externalIMAPWorker(workerCtx) })
 	a.startWorker(func() { a.smtpEventsCleanupWorker(workerCtx) })
 	a.startWorker(func() { a.sessionCleanupWorker(workerCtx) })
+	a.startWorker(func() { a.mailboxRetentionWorker(workerCtx) })
+	a.startWorker(func() { a.mailboxTransferWorker(workerCtx) })
 	if _, err := a.backupCipher(); err == nil {
 		a.startWorker(func() { a.backupUploadWorker(workerCtx) })
 		a.startWorker(func() { a.backupScheduleWorker(workerCtx) })
@@ -200,7 +211,21 @@ func (a *App) configureSQLite(ctx context.Context) error {
 	return nil
 }
 
-func (a *App) migrate(ctx context.Context) error {
+func (a *App) migrate(ctx context.Context) (err error) {
+	defer func() {
+		if err == nil && a.cfg.DBDriver == databaseDriverSQLite {
+			err = a.migrateMailboxManagement(ctx)
+		}
+		if err == nil && a.cfg.DBDriver == databaseDriverSQLite {
+			err = a.ensureTableColumn(ctx, "users", "folder_order_json", `ALTER TABLE users ADD COLUMN folder_order_json TEXT`)
+			if err == nil {
+				err = a.ensureTransferColumns(ctx)
+			}
+			if err == nil {
+				err = a.ensureTableColumn(ctx, "users", "profile_order_json", `ALTER TABLE users ADD COLUMN profile_order_json TEXT`)
+			}
+		}
+	}()
 	if a.cfg.DBDriver != databaseDriverSQLite {
 		if err := initializeExternalSchema(ctx, a.db, a.cfg.DBDriver); err != nil {
 			return err
@@ -224,6 +249,7 @@ func (a *App) migrate(ctx context.Context) error {
 			created_at TEXT NOT NULL,
 			updated_at TEXT NOT NULL
 		)`,
+		strings.Replace(accountIdentityTable(), "CREATE TABLE ", "CREATE TABLE IF NOT EXISTS ", 1),
 		`CREATE TABLE IF NOT EXISTS permission_groups (
 			id TEXT PRIMARY KEY,
 			name TEXT NOT NULL UNIQUE,
@@ -375,7 +401,7 @@ func (a *App) migrate(ctx context.Context) error {
 			address TEXT NOT NULL UNIQUE,
 			display_name TEXT NOT NULL,
 			password_hash TEXT NOT NULL,
-			quota_mb INTEGER NOT NULL DEFAULT 1024,
+			quota_mb INTEGER NOT NULL DEFAULT 0,
 			status TEXT NOT NULL DEFAULT 'active',
 			created_at TEXT NOT NULL,
 			updated_at TEXT NOT NULL,
@@ -959,7 +985,8 @@ func (a *App) migrateMessageThreads(ctx context.Context) error {
 			}
 		}
 	}
-	return nil
+	_, err = a.db.ExecContext(ctx, `CREATE INDEX IF NOT EXISTS idx_messages_mailbox_thread ON messages(mailbox_id,thread_id)`)
+	return err
 }
 
 func (a *App) migrateMailboxSharing(ctx context.Context) error {
@@ -1360,7 +1387,9 @@ func (a *App) migrateLegacyBootstrapMailbox(ctx context.Context) error {
 			return err
 		}
 		for _, messageID := range messageIDs {
-			a.deleteMessage(ctx, messageID)
+			if err := a.deleteMessage(ctx, messageID); err != nil {
+				return err
+			}
 		}
 		if _, err := a.db.ExecContext(ctx, `DELETE FROM mailboxes WHERE id=?`, item.id); err != nil {
 			return err
@@ -1805,9 +1834,7 @@ func (a *App) createMailboxWithPasswordHashTx(ctx context.Context, tx *sql.Tx, u
 	if localPart == "" {
 		return "", errors.New("invalid local part")
 	}
-	if quotaMB <= 0 {
-		quotaMB = 1024
-	}
+	quotaMB = 0
 	if status == "" {
 		status = "active"
 	}
@@ -1834,6 +1861,9 @@ func (a *App) createMailboxWithPasswordHashTx(ctx context.Context, tx *sql.Tx, u
 	id := newID("mbx")
 	now := a.now().UTC().Format(time.RFC3339Nano)
 	if err := a.consumeMailboxQuotaTx(ctx, tx, userID, now, enforceQuotaFor); err != nil {
+		return "", err
+	}
+	if _, err := tx.ExecContext(ctx, `UPDATE account_identities SET legacy_enabled=0 WHERE user_id IN (SELECT id FROM users WHERE email=?) AND user_id<>?`, address, userID); err != nil {
 		return "", err
 	}
 	_, err := tx.ExecContext(ctx, `INSERT INTO mailboxes(id,user_id,domain_id,local_part,address,display_name,password_hash,quota_mb,status,created_at,updated_at)

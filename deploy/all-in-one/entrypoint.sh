@@ -36,6 +36,7 @@ chmod 600 "$AUTH_POLICY_NONCE_FILE" 2>/dev/null || true
 AUTH_POLICY_HASH_NONCE="$(cat "$AUTH_POLICY_NONCE_FILE")"
 
 /usr/local/bin/lanqin-postfix-configure-db
+/usr/local/bin/lanqin-postfix-configure-receiving
 /usr/local/bin/lanqin-dovecot-configure-db
 
 TLS_CERT=/etc/ssl/certs/ssl-cert-snakeoil.pem

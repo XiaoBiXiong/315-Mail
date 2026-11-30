@@ -36,7 +36,9 @@ export function sourceLoader(globals = {}) {
       },
     }).outputText
     const localRequire = (name) =>
-      name.startsWith("@/")
+      Object.prototype.hasOwnProperty.call(globals.moduleMocks || {}, name)
+        ? globals.moduleMocks[name]
+        : name.startsWith("@/")
         ? load(name)
         : name.startsWith(".")
           ? load(path.resolve(path.dirname(resolved), name))
@@ -44,6 +46,9 @@ export function sourceLoader(globals = {}) {
     vm.runInContext(`(function(require,module,exports){${compiled}\n})`, context, {
       filename: resolved,
     })(localRequire, module, module.exports)
+    if (resolved.endsWith(path.join("lib", "language.tsx")) && !globals.lazyLanguageData) {
+      module.exports.installTranslations(load("src/lib/language-data.ts"))
+    }
     return module.exports
   }
   return load

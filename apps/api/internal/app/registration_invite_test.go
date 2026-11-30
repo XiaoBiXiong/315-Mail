@@ -8,6 +8,7 @@ import (
 
 func TestInvitationRegistrationLifecycle(t *testing.T) {
 	a := newTestApp(t)
+	allowRegistrationMailboxesForTest(t, a)
 	a.cfg.InviteRegistrationEnabled = true
 	a.cfg.ReservedMailboxPrefixes = "admin,root"
 	ts := httptest.NewServer(a.Router())
@@ -88,6 +89,7 @@ func TestInvitationRegistrationLifecycle(t *testing.T) {
 
 func TestInvitationRegistrationPublicSettings(t *testing.T) {
 	a := newTestApp(t)
+	allowRegistrationMailboxesForTest(t, a)
 	ts := httptest.NewServer(a.Router())
 	defer ts.Close()
 	client := &testClient{t: t, server: ts}

@@ -816,16 +816,17 @@ func (a *App) handleMailMessage(w http.ResponseWriter, r *http.Request) {
 }
 
 type mailComposeInput struct {
-	MailboxID   string            `json:"mailboxId"`
-	From        string            `json:"from"`
-	FromName    string            `json:"fromName"`
-	To          []string          `json:"to"`
-	CC          []string          `json:"cc"`
-	BCC         []string          `json:"bcc"`
-	Subject     string            `json:"subject"`
-	Text        string            `json:"text"`
-	HTML        string            `json:"html"`
-	Attachments []AttachmentInput `json:"attachments"`
+	SendDelaySeconds int               `json:"sendDelaySeconds,omitempty"`
+	MailboxID        string            `json:"mailboxId"`
+	From             string            `json:"from"`
+	FromName         string            `json:"fromName"`
+	To               []string          `json:"to"`
+	CC               []string          `json:"cc"`
+	BCC              []string          `json:"bcc"`
+	Subject          string            `json:"subject"`
+	Text             string            `json:"text"`
+	HTML             string            `json:"html"`
+	Attachments      []AttachmentInput `json:"attachments"`
 }
 
 type mailDraftInput struct {
@@ -877,6 +878,10 @@ func (a *App) handleMailSend(w http.ResponseWriter, r *http.Request) {
 	mb, err := a.mailboxForCurrentUserWithID(r, req.MailboxID)
 	if err != nil {
 		respondError(w, http.StatusNotFound, "mailbox not found")
+		return
+	}
+	if req.SendDelaySeconds != 0 && req.SendDelaySeconds != 10 {
+		badRequest(w, errors.New("send delay must be zero or ten seconds"))
 		return
 	}
 	msg, err := a.sendMailNow(r.Context(), currentUser(r), mb, req)
@@ -933,6 +938,8 @@ func (a *App) sendMailNow(ctx context.Context, user *User, mb *Mailbox, req mail
 }
 
 func (a *App) sendMailWithSource(ctx context.Context, user *User, mb *Mailbox, req mailComposeInput, source string) (*MailMessage, error) {
+	a.mailboxLifecycleMu.RLock()
+	defer a.mailboxLifecycleMu.RUnlock()
 	source = strings.TrimSpace(source)
 	if source == "" {
 		source = sendSourceWebmail
@@ -995,7 +1002,7 @@ func (a *App) sendMailWithSource(ctx context.Context, user *User, mb *Mailbox, r
 		return nil, fmt.Errorf("failed to store sent message in maildir: %w", err)
 	}
 	a.recordSendAudit(ctx, sendAuditAccepted, sendQueueStatusQueued, sendAuditInput{UserID: user.ID, MailboxID: mb.ID, SentMessageID: sentID, Source: source, MailFrom: fromAddress, HeaderFrom: fromAddress, Recipients: allRecipients})
-	if _, err := a.enqueueSend(ctx, sendQueueInput{UserID: user.ID, MailboxID: mb.ID, SentMessageID: sentID, MessageID: messageID, Source: source, MailFrom: fromAddress, HeaderFrom: fromAddress, Recipients: allRecipients, MIMEBytes: mimeBytes, Now: now}); err != nil {
+	if _, err := a.enqueueSend(ctx, sendQueueInput{UserID: user.ID, MailboxID: mb.ID, SentMessageID: sentID, MessageID: messageID, Source: source, MailFrom: fromAddress, HeaderFrom: fromAddress, Recipients: allRecipients, MIMEBytes: mimeBytes, Now: now, NotBefore: now.Add(time.Duration(req.SendDelaySeconds) * time.Second)}); err != nil {
 		a.deleteMessage(ctx, sentID)
 		return nil, fmt.Errorf("failed to enqueue delivery: %w", err)
 	}
@@ -1168,6 +1175,10 @@ func (a *App) handleAuthPolicy(w http.ResponseWriter, r *http.Request) {
 		respondJSON(w, http.StatusOK, map[string]int{"status": 0})
 		return
 	}
+	if req.Success != nil || req.PolicyReject != nil || r.URL.Query().Get("command") == "report" {
+		respondJSON(w, http.StatusOK, map[string]int{"status": 0})
+		return
+	}
 	limits := user.Limits
 	var err error
 	switch strings.ToLower(req.Protocol) {
@@ -1301,6 +1312,10 @@ func (a *App) handleSaveDraft(w http.ResponseWriter, r *http.Request) {
 		stored := storedMessage{MailboxID: mb.ID, FolderID: draftsFolderID, MessageUID: newID("uid"), MessageID: messageID, Subject: subject, From: mb.Address, FromName: mb.DisplayName, To: compose.To, CC: compose.CC, BCC: compose.BCC, SentAt: now, ReceivedAt: now, Snippet: snippetFrom(compose.Text, compose.HTML), BodyText: compose.Text, BodyHTML: compose.HTML, IsRead: true}
 		draftID, err = a.insertMessage(r.Context(), stored, attachments)
 		if err != nil {
+			if errors.Is(err, errMailboxQuotaExceeded) {
+				respondError(w, http.StatusInsufficientStorage, "mailbox quota exceeded")
+				return
+			}
 			respondError(w, http.StatusInternalServerError, "failed to save draft")
 			return
 		}
@@ -1321,41 +1336,82 @@ func (a *App) handleSaveDraft(w http.ResponseWriter, r *http.Request) {
 	}
 	size := int64(len(compose.Text) + len(compose.HTML))
 	hasAttachments := existing.HasAttachments
+	oldPaths := []string{}
 	if req.Attachments != nil {
-		a.deleteMessageFiles(r.Context(), draftID)
-		if _, err := a.db.ExecContext(r.Context(), `DELETE FROM attachments WHERE message_id=?`, draftID); err != nil {
-			respondError(w, http.StatusInternalServerError, "failed to replace draft attachments")
-			return
-		}
 		hasAttachments = len(*req.Attachments) > 0
 		for _, att := range *req.Attachments {
-			if decoded, err := base64.StdEncoding.DecodeString(att.ContentBase64); err == nil {
-				size += int64(len(decoded))
+			data, e := att.contentBytes()
+			if e != nil {
+				badRequest(w, e)
+				return
 			}
+			size += int64(len(data))
 		}
+		rows, e := a.db.QueryContext(r.Context(), `SELECT storage_path FROM attachments WHERE message_id=?`, draftID)
+		if e != nil {
+			respondError(w, 500, "failed to load draft attachments")
+			return
+		}
+		for rows.Next() {
+			var path string
+			if e = rows.Scan(&path); e != nil {
+				rows.Close()
+				respondError(w, 500, "failed to load draft attachments")
+				return
+			}
+			oldPaths = append(oldPaths, path)
+		}
+		rows.Close()
 	} else {
-		var attachmentBytes int64
-		_ = a.db.QueryRowContext(r.Context(), `SELECT COALESCE(SUM(size_bytes),0) FROM attachments WHERE message_id=?`, draftID).Scan(&attachmentBytes)
-		size += attachmentBytes
+		var bytes int64
+		if err = a.db.QueryRowContext(r.Context(), `SELECT COALESCE(SUM(size_bytes),0) FROM attachments WHERE message_id=?`, draftID).Scan(&bytes); err != nil {
+			respondError(w, 500, "failed to load draft attachments")
+			return
+		}
+		size += bytes
 	}
-	modSeq, err := a.updateMessageModSeq(r.Context(), draftID, existing.FolderID)
+	tx, err := a.beginMessageTransaction(r.Context())
 	if err != nil {
-		respondError(w, http.StatusInternalServerError, "failed to update draft")
+		respondError(w, 500, "failed to update draft")
 		return
 	}
-	_, err = a.db.ExecContext(r.Context(), `UPDATE messages SET subject=?,to_addrs=?,cc_addrs=?,bcc_addrs=?,sent_at=?,received_at=?,snippet=?,body_text=?,body_html=?,is_read=1,has_attachments=?,size_bytes=?,imap_modseq=CASE WHEN ? > 0 THEN ? ELSE imap_modseq END,updated_at=? WHERE id=?`,
-		subject, jsonEncode(compose.To), jsonEncode(compose.CC), jsonEncode(compose.BCC), now.Format(time.RFC3339Nano), now.Format(time.RFC3339Nano), snippetFrom(compose.Text, compose.HTML), compose.Text, compose.HTML, boolInt(hasAttachments), size, modSeq, modSeq, now.Format(time.RFC3339Nano), draftID)
+	defer tx.Rollback()
+	if err = a.ensureMailboxQuotaAvailable(r.Context(), tx, mb.ID, size-existing.SizeBytes); err != nil {
+		if errors.Is(err, errMailboxQuotaExceeded) {
+			respondError(w, http.StatusInsufficientStorage, "mailbox quota exceeded")
+		} else {
+			respondError(w, 500, "failed to check storage quota")
+		}
+		return
+	}
+	modSeq, err := a.bumpFolderModSeqWithDB(r.Context(), tx, existing.FolderID)
 	if err != nil {
-		respondError(w, http.StatusInternalServerError, "failed to update draft")
+		respondError(w, 500, "failed to update draft")
+		return
+	}
+	_, err = tx.ExecContext(r.Context(), `UPDATE messages SET subject=?,to_addrs=?,cc_addrs=?,bcc_addrs=?,sent_at=?,received_at=?,snippet=?,body_text=?,body_html=?,is_read=1,has_attachments=?,size_bytes=?,imap_modseq=CASE WHEN ? > 0 THEN ? ELSE imap_modseq END,updated_at=? WHERE id=?`, subject, jsonEncode(compose.To), jsonEncode(compose.CC), jsonEncode(compose.BCC), now.Format(time.RFC3339Nano), now.Format(time.RFC3339Nano), snippetFrom(compose.Text, compose.HTML), compose.Text, compose.HTML, boolInt(hasAttachments), size, modSeq, modSeq, now.Format(time.RFC3339Nano), draftID)
+	if err != nil {
+		respondError(w, 500, "failed to update draft")
 		return
 	}
 	if req.Attachments != nil {
+		if _, err = tx.ExecContext(r.Context(), `DELETE FROM attachments WHERE message_id=?`, draftID); err != nil {
+			respondError(w, 500, "failed to replace draft attachments")
+			return
+		}
 		for _, att := range *req.Attachments {
-			if err := a.storeAttachment(r.Context(), draftID, att); err != nil {
-				respondError(w, http.StatusInternalServerError, "failed to store draft attachment")
+			if err = a.storeAttachmentWithDB(r.Context(), tx, draftID, att); err != nil {
+				respondError(w, 500, "failed to store draft attachment")
 				return
 			}
 		}
+	}
+	if err = tx.Commit(); err != nil {
+		respondError(w, 500, "failed to update draft")
+		return
+	}
+	for _, path := range oldPaths {
+		_ = os.Remove(path)
 	}
 	if err := a.rewriteMessageMaildir(r.Context(), draftID); err != nil {
 		respondError(w, http.StatusInternalServerError, "failed to update draft")
@@ -1371,13 +1427,10 @@ func (a *App) handleDeleteDraft(w http.ResponseWriter, r *http.Request) {
 		respondError(w, http.StatusNotFound, "draft not found")
 		return
 	}
-	a.deleteMessageMaildirFile(r.Context(), msg.ID)
-	a.deleteMessageFiles(r.Context(), msg.ID)
-	if _, err := a.db.ExecContext(r.Context(), `DELETE FROM messages WHERE id=?`, msg.ID); err != nil {
+	if err := a.deleteMessage(r.Context(), msg.ID); err != nil {
 		respondError(w, http.StatusInternalServerError, "failed to delete draft")
 		return
 	}
-	_, _ = a.bumpFolderModSeq(r.Context(), msg.FolderID)
 	respondJSON(w, http.StatusOK, map[string]any{"ok": true})
 }
 
@@ -1512,7 +1565,7 @@ func (a *App) handleSendQueue(w http.ResponseWriter, r *http.Request) {
 		last := items[len(items)-1]
 		next = encodeSendQueueCursor(last.CreatedAt, last.ID)
 	}
-	respondJSON(w, http.StatusOK, map[string]any{"items": items, "nextCursor": next})
+	respondJSON(w, http.StatusOK, map[string]any{"items": items, "nextCursor": next, "serverTime": a.now().UTC()})
 }
 
 func (a *App) handleSendQueueAudit(w http.ResponseWriter, r *http.Request) {
@@ -1561,7 +1614,7 @@ func (a *App) handleRetrySendQueue(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	now := a.now().UTC().Format(time.RFC3339Nano)
-	res, err := a.db.ExecContext(r.Context(), `UPDATE send_queue SET status=?,attempt_count=0,next_attempt_at=?,last_error='',updated_at=?,delivered_at=NULL WHERE id=? AND status=? AND EXISTS (SELECT 1 FROM mailboxes mb WHERE mb.id=send_queue.mailbox_id AND mb.user_id=?)`,
+	res, err := a.db.ExecContext(r.Context(), `UPDATE send_queue SET status=?,attempt_count=0,next_attempt_at=?,last_error='',updated_at=?,delivered_at=NULL WHERE id=? AND status=? AND EXISTS (SELECT 1 FROM mailboxes mb WHERE mb.id=send_queue.mailbox_id AND mb.user_id=? AND mb.status='active')`,
 		sendQueueStatusQueued, now, now, id, sendQueueStatusFailed, user.ID)
 	if err != nil {
 		respondError(w, http.StatusInternalServerError, "failed to retry send queue item")
@@ -1603,7 +1656,7 @@ func (a *App) handleCancelSendQueue(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	now := a.now().UTC().Format(time.RFC3339Nano)
-	res, err := a.db.ExecContext(r.Context(), `UPDATE send_queue SET status=?,last_error='',updated_at=? WHERE id=? AND status IN (?,?) AND EXISTS (SELECT 1 FROM mailboxes mb WHERE mb.id=send_queue.mailbox_id AND mb.user_id=?)`,
+	res, err := a.db.ExecContext(r.Context(), `UPDATE send_queue SET status=?,last_error='',updated_at=? WHERE id=? AND status IN (?,?) AND EXISTS (SELECT 1 FROM mailboxes mb WHERE mb.id=send_queue.mailbox_id AND mb.user_id=? AND mb.status='active')`,
 		sendQueueStatusCanceled, now, id, sendQueueStatusQueued, sendQueueStatusFailed, user.ID)
 	if err != nil {
 		respondError(w, http.StatusInternalServerError, "failed to cancel send queue item")
@@ -1652,7 +1705,7 @@ func scanSendQueueEntry(row sendQueueEntryScanner) (SendQueueEntry, error) {
 
 func (a *App) loadSendQueueEntryForUser(ctx context.Context, id, userID string) (SendQueueEntry, error) {
 	row := a.db.QueryRowContext(ctx, `SELECT sq.id,sq.mailbox_id,sq.sent_message_id,sq.message_id,COALESCE(m.subject,''),sq.source,sq.mail_from,sq.header_from,sq.recipients_json,sq.status,sq.attempt_count,sq.max_attempts,sq.next_attempt_at,sq.last_error,sq.created_at,sq.updated_at,sq.delivered_at
-		FROM send_queue sq JOIN mailboxes mb ON mb.id=sq.mailbox_id LEFT JOIN messages m ON m.id=sq.sent_message_id WHERE sq.id=? AND mb.user_id=?`, id, userID)
+		FROM send_queue sq JOIN mailboxes mb ON mb.id=sq.mailbox_id LEFT JOIN messages m ON m.id=sq.sent_message_id WHERE sq.id=? AND mb.user_id=? AND mb.status='active'`, id, userID)
 	return scanSendQueueEntry(row)
 }
 
@@ -1694,7 +1747,7 @@ func parseSendQueueCursor(raw string) (createdAt string, id string, offset int, 
 
 func (a *App) sendQueueBelongsToUser(ctx context.Context, id, userID string) bool {
 	var count int
-	_ = a.db.QueryRowContext(ctx, `SELECT COUNT(1) FROM send_queue sq JOIN mailboxes mb ON mb.id=sq.mailbox_id WHERE sq.id=? AND mb.user_id=?`, id, userID).Scan(&count)
+	_ = a.db.QueryRowContext(ctx, `SELECT COUNT(1) FROM send_queue sq JOIN mailboxes mb ON mb.id=sq.mailbox_id WHERE sq.id=? AND mb.user_id=? AND mb.status='active'`, id, userID).Scan(&count)
 	return count > 0
 }
 
@@ -2115,12 +2168,7 @@ func (a *App) handleDeleteMessage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if strings.EqualFold(msg.Folder, "Trash") {
-		a.deleteMessageMaildirFile(r.Context(), msg.ID)
-		a.deleteMessageFiles(r.Context(), msg.ID)
-		_, err = a.db.ExecContext(r.Context(), `DELETE FROM messages WHERE id=?`, msg.ID)
-		if err == nil {
-			_, _ = a.bumpFolderModSeq(r.Context(), msg.FolderID)
-		}
+		err = a.deleteMessage(r.Context(), msg.ID)
 	} else {
 		trashID, e := a.ensureFolder(r.Context(), msg.MailboxID, "Trash")
 		if e != nil {
@@ -2419,7 +2467,7 @@ func (a *App) mailboxByAddress(ctx context.Context, address string) (*Mailbox, e
 
 func (a *App) loadMessageForRequest(r *http.Request, id string, includeBody bool) (*MailMessage, error) {
 	user := currentUser(r)
-	row := a.db.QueryRowContext(r.Context(), `SELECT m.id FROM messages m JOIN mailboxes mb ON mb.id=m.mailbox_id WHERE m.id=? AND mb.user_id=?`, id, user.ID)
+	row := a.db.QueryRowContext(r.Context(), `SELECT m.id FROM messages m JOIN mailboxes mb ON mb.id=m.mailbox_id WHERE m.id=? AND mb.user_id=? AND mb.status='active'`, id, user.ID)
 	var messageID string
 	if err := row.Scan(&messageID); err != nil {
 		return nil, err
@@ -2453,7 +2501,19 @@ func (a *App) messageByID(ctx context.Context, id string, includeBody bool) (*Ma
 }
 
 func (a *App) insertMessage(ctx context.Context, msg storedMessage, attachments []AttachmentInput) (string, error) {
-	return a.insertMessageWithDB(ctx, a.db, msg, attachments)
+	tx, err := a.beginMessageTransaction(ctx)
+	if err != nil {
+		return "", err
+	}
+	defer tx.Rollback()
+	id, err := a.insertMessageWithDB(ctx, tx, msg, attachments)
+	if err != nil {
+		return "", err
+	}
+	if err = tx.Commit(); err != nil {
+		return "", err
+	}
+	return id, nil
 }
 
 type dbExecutor interface {
@@ -2476,8 +2536,10 @@ func (a *App) insertMessageWithDB(ctx context.Context, db dbExecutor, msg stored
 		}
 		size += int64(len(decoded))
 	}
-	if err := a.ensureMailboxQuotaAvailable(ctx, db, msg.MailboxID, size); err != nil {
-		return "", err
+	if msg.RawPath == "" {
+		if err := a.ensureMailboxQuotaAvailable(ctx, db, msg.MailboxID, size); err != nil {
+			return "", err
+		}
 	}
 	var mailboxID, folderID any
 	if strings.TrimSpace(msg.MailboxID) != "" {
@@ -2507,7 +2569,6 @@ func (a *App) insertMessageWithDB(ctx context.Context, db dbExecutor, msg stored
 	}
 	for _, att := range attachments {
 		if err := a.storeAttachmentWithDB(ctx, db, id, att); err != nil {
-			a.deleteMessageFiles(ctx, id)
 			return "", err
 		}
 	}
@@ -2523,29 +2584,37 @@ func (a *App) ensureMailboxQuotaAvailable(ctx context.Context, db dbExecutor, ma
 	if !ok {
 		return nil
 	}
-	var quotaMB int64
-	if err := rowDB.QueryRowContext(ctx, `SELECT quota_mb FROM mailboxes WHERE id=? AND status='active'`, mailboxID).Scan(&quotaMB); err != nil {
+	if _, err := db.ExecContext(ctx, `UPDATE users SET email=email WHERE id=(SELECT user_id FROM mailboxes WHERE id=?)`, mailboxID); err != nil {
 		return err
 	}
-	if quotaMB <= 0 {
-		return nil
-	}
-	var used int64
-	if err := rowDB.QueryRowContext(ctx, `SELECT COALESCE(SUM(size_bytes),0) FROM messages WHERE mailbox_id=?`, mailboxID).Scan(&used); err != nil {
+	var ownerID string
+	if err := rowDB.QueryRowContext(ctx, `SELECT user_id FROM mailboxes WHERE id=? AND status='active'`, mailboxID).Scan(&ownerID); err != nil {
 		return err
 	}
-	quotaBytes := quotaMB * 1024 * 1024
-	if used+addBytes > quotaBytes {
-		return fmt.Errorf("%w: used %d bytes, adding %d bytes exceeds %d bytes", errMailboxQuotaExceeded, used, addBytes, quotaBytes)
+	queryDB, ok := db.(storageQueryer)
+	if !ok {
+		return errors.New("storage quota query unavailable")
 	}
-	return nil
+	return a.ensureUserStorageAvailable(ctx, queryDB, ownerID, addBytes)
 }
 
 func (a *App) storeAttachment(ctx context.Context, messageID string, input AttachmentInput) error {
-	return a.storeAttachmentWithDB(ctx, a.db, messageID, input)
+	tx, err := a.beginMessageTransaction(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if err = a.storeAttachmentWithDB(ctx, tx, messageID, input); err != nil {
+		return err
+	}
+	return tx.Commit()
 }
 
 func (a *App) storeAttachmentWithDB(ctx context.Context, db dbExecutor, messageID string, input AttachmentInput) error {
+	fileTx, ok := db.(*messageTransaction)
+	if !ok {
+		return errors.New("attachment writes require a file transaction")
+	}
 	filename := filepath.Base(strings.TrimSpace(input.Filename))
 	if filename == "." || filename == "" {
 		filename = "attachment.bin"
@@ -2564,6 +2633,7 @@ func (a *App) storeAttachmentWithDB(ctx context.Context, db dbExecutor, messageI
 	}
 	id := newID("att")
 	path := filepath.Join(dir, id+"_"+filename)
+	fileTx.files = append(fileTx.files, path)
 	if err := os.WriteFile(path, data, 0o600); err != nil {
 		return err
 	}
@@ -2720,39 +2790,6 @@ func normalizeLabelColor(color string) string {
 		}
 	}
 	return strings.ToLower(color)
-}
-
-func (a *App) deleteMessageFiles(ctx context.Context, messageID string) {
-	rows, err := a.db.QueryContext(ctx, `SELECT storage_path FROM attachments WHERE message_id=?`, messageID)
-	if err != nil {
-		a.log.Warn("failed to list attachment files for deletion", "error", err, "message_id", messageID)
-		return
-	}
-	defer rows.Close()
-	for rows.Next() {
-		var p string
-		if rows.Scan(&p) == nil {
-			if err := os.Remove(p); err != nil && !os.IsNotExist(err) {
-				a.log.Warn("failed to delete attachment file", "error", err, "message_id", messageID)
-			}
-		}
-	}
-	// A failure here leaves files on disk with no database row pointing at them.
-	// Nothing retries, so the warning is the only trace an operator gets.
-	if err := os.RemoveAll(filepath.Join(a.cfg.DataDir, "attachments", messageID)); err != nil {
-		a.log.Warn("failed to remove attachment directory", "error", err, "message_id", messageID)
-	}
-}
-
-func (a *App) deleteMessage(ctx context.Context, messageID string) {
-	var folderID sql.NullString
-	_ = a.db.QueryRowContext(ctx, `SELECT folder_id FROM messages WHERE id=?`, messageID).Scan(&folderID)
-	a.deleteMessageMaildirFile(ctx, messageID)
-	a.deleteMessageFiles(ctx, messageID)
-	_, _ = a.db.ExecContext(ctx, `DELETE FROM messages WHERE id=?`, messageID)
-	if folderID.Valid && folderID.String != "" {
-		_, _ = a.bumpFolderModSeq(ctx, folderID.String)
-	}
 }
 
 type messageSummaryScanner interface{ Scan(dest ...any) error }

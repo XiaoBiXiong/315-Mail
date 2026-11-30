@@ -369,7 +369,7 @@ func (a *App) handleLinuxDoPendingRegistration(w http.ResponseWriter, r *http.Re
 		respondError(w, http.StatusUnauthorized, "Linux.do 注册信息已过期，请重新授权")
 		return
 	}
-	domains, err := a.activePublicDomains(r.Context())
+	domains, err := a.registrationPublicDomains(r.Context())
 	if err != nil {
 		respondError(w, http.StatusInternalServerError, "无法加载邮箱域名")
 		return
@@ -389,6 +389,7 @@ func (a *App) handleLinuxDoRegister(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		DomainID       string `json:"domainId"`
 		LocalPart      string `json:"localPart"`
+		Username       string `json:"username"`
 		DisplayName    string `json:"displayName"`
 		Password       string `json:"password"`
 		TurnstileToken string `json:"turnstileToken"`
@@ -410,6 +411,24 @@ func (a *App) handleLinuxDoRegister(w http.ResponseWriter, r *http.Request) {
 		badRequest(w, errors.New("请选择邮箱域名并填写邮箱前缀"))
 		return
 	}
+	allowed, err := a.mailboxApplyDomainAllowed(r.Context(), strings.TrimSpace(req.DomainID))
+	if err != nil {
+		respondError(w, http.StatusInternalServerError, "无法加载邮箱域名")
+		return
+	}
+	if !allowed {
+		respondError(w, http.StatusBadRequest, "邮箱域名不可用")
+		return
+	}
+	username := ""
+	if strings.TrimSpace(req.Username) != "" {
+		var err error
+		username, err = normalizeUsername(req.Username)
+		if err != nil {
+			badRequest(w, err)
+			return
+		}
+	}
 	localPart, err := requireCleanLocalPart(req.LocalPart)
 	if err != nil {
 		badRequest(w, err)
@@ -430,7 +449,7 @@ func (a *App) handleLinuxDoRegister(w http.ResponseWriter, r *http.Request) {
 		displayName = challenge.DisplayName
 	}
 	if len([]rune(displayName)) > 80 {
-		badRequest(w, errors.New("显示名称不能超过 80 个字符"))
+		badRequest(w, errors.New("昵称不能超过 80 个字符"))
 		return
 	}
 	passwordHash, err := bcrypt.GenerateFromPassword([]byte(req.Password), bcrypt.DefaultCost)
@@ -450,11 +469,24 @@ func (a *App) handleLinuxDoRegister(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	email := localPart + "@" + domain
+	if username != "" {
+		email = username
+	}
 	now := a.now().UTC().Format(time.RFC3339Nano)
 	userID := newID("usr")
 	if _, err := tx.ExecContext(r.Context(), `INSERT INTO users(id,email,display_name,role,password_hash,disabled,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?)`, userID, email, displayName, "user", string(passwordHash), 0, now, now); err != nil {
 		a.respondLinuxDoRegistrationDBError(w, err)
 		return
+	}
+	if username != "" {
+		if err = createAccountIdentityTx(r.Context(), tx, userID, username); err != nil {
+			if isUniqueViolation(err) {
+				respondError(w, 409, "用户名已被使用")
+			} else {
+				respondError(w, 500, "注册失败，请稍后重试")
+			}
+			return
+		}
 	}
 	// The account was inserted moments ago inside this transaction, so its
 	// mailbox counter is 0 and no quota could reject the very first mailbox.
@@ -705,21 +737,16 @@ func (a *App) linuxDoRegistrationFromRequest(r *http.Request) (linuxDoRegistrati
 	return challenge, cookie.Value, nil
 }
 
-func (a *App) activePublicDomains(ctx context.Context) ([]PublicDomain, error) {
-	rows, err := a.db.QueryContext(ctx, `SELECT id,name FROM domains WHERE status='active' ORDER BY name`)
+func (a *App) registrationPublicDomains(ctx context.Context) ([]PublicDomain, error) {
+	available, err := a.mailboxApplyDomains(ctx)
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
-	domains := []PublicDomain{}
-	for rows.Next() {
-		var domain PublicDomain
-		if err := rows.Scan(&domain.ID, &domain.Name); err != nil {
-			return nil, err
-		}
-		domains = append(domains, domain)
+	domains := make([]PublicDomain, 0, len(available))
+	for _, domain := range available {
+		domains = append(domains, PublicDomain{ID: domain.ID, Name: domain.Name})
 	}
-	return domains, rows.Err()
+	return domains, nil
 }
 
 func (a *App) linuxDoCookieName(kind string) string {

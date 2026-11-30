@@ -60,6 +60,9 @@ jobs:
       - name: Check internationalization
         run: pnpm --dir apps/web run check:i18n
 
+      - name: Test web behavior
+        run: pnpm --dir apps/web run check:unit
+
       - name: Lint web
         run: pnpm --dir apps/web run lint
 

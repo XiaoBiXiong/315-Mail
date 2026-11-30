@@ -7,7 +7,7 @@ const { exactTranslations } = sourceLoader()("src/lib/language.tsx")
 const failures = []
 const placeholders = (text) => [...text.matchAll(/\{(\d+)\}/g)].map((m) => m[1]).sort().join(",")
 for (const [key, translations] of Object.entries(exactTranslations)) {
-  for (const language of ["zh-TW", "en", ...(translations.enOne ? ["enOne"] : [])]) {
+  for (const language of ["zh-TW", "en", ...(translations["zh-CN"] ? ["zh-CN"] : []), ...(translations.enOne ? ["enOne"] : [])]) {
     const text = translations[language]
     if (!text || placeholders(key) !== placeholders(text)) {
       failures.push(`Dictionary ${JSON.stringify(key)}: missing ${language} or mismatched parameters`)
@@ -41,7 +41,7 @@ function walk(dir) {
 }
 for (const filename of walk(path.join(webRoot, "src"))) {
   const relative = path.relative(webRoot, filename).replaceAll("\\", "/")
-  if (relative === "src/lib/language.tsx") continue
+  if (["src/lib/language.tsx", "src/lib/language-data.ts"].includes(relative)) continue
   const source = fs.readFileSync(filename, "utf8")
   const tree = ts.createSourceFile(filename, source, ts.ScriptTarget.Latest, true)
   function report(node, message) {

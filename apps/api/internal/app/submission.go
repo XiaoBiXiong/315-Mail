@@ -227,6 +227,11 @@ func (a *App) authenticateSubmission(ctx context.Context, username, password str
 }
 
 func (a *App) submitSMTPMessage(ctx context.Context, user *User, mb *Mailbox, mailFrom string, recipients []string, r io.Reader) error {
+	a.mailboxLifecycleMu.RLock()
+	defer a.mailboxLifecycleMu.RUnlock()
+	if _, _, err := a.authorizedSender(ctx, mb, mailFrom); err != nil {
+		return smtpError(550, smtpserver.EnhancedCode{5, 7, 1}, "mailbox unavailable")
+	}
 	if err := a.recordSMTPRate(ctx, user, mb, len(recipients)); err != nil {
 		if errors.Is(err, errSMTPRateLimited) {
 			return smtpError(452, smtpserver.EnhancedCode{4, 7, 0}, err.Error())
@@ -341,20 +346,11 @@ func (a *App) insertSentMessageOnce(ctx context.Context, msg storedMessage, atta
 	if msg.MessageUID == "" {
 		msg.MessageUID = newID("uid")
 	}
-	tx, err := a.db.BeginTx(ctx, nil)
+	tx, err := a.beginMessageTransaction(ctx)
 	if err != nil {
 		return "", false, err
 	}
-	committed := false
-	messageIDForCleanup := ""
-	defer func() {
-		if !committed {
-			_ = tx.Rollback()
-			if messageIDForCleanup != "" {
-				a.deleteMessageFiles(ctx, messageIDForCleanup)
-			}
-		}
-	}()
+	defer tx.Rollback()
 	if msg.MessageID != "" {
 		existing, err := sentMessageIDByMessageID(ctx, tx, msg.MailboxID, sentFolderID, msg.MessageID)
 		if err == nil {
@@ -364,7 +360,6 @@ func (a *App) insertSentMessageOnce(ctx context.Context, msg storedMessage, atta
 			if err := tx.Commit(); err != nil {
 				return "", false, err
 			}
-			committed = true
 			return existing, false, nil
 		}
 		if err != nil && !errors.Is(err, sql.ErrNoRows) {
@@ -377,7 +372,6 @@ func (a *App) insertSentMessageOnce(ctx context.Context, msg storedMessage, atta
 					if err := tx.Commit(); err != nil {
 						return "", false, err
 					}
-					committed = true
 					return existing, false, nil
 				}
 				if errors.Is(qerr, sql.ErrNoRows) {
@@ -392,11 +386,9 @@ func (a *App) insertSentMessageOnce(ctx context.Context, msg storedMessage, atta
 	if err != nil {
 		return "", false, err
 	}
-	messageIDForCleanup = id
 	if err := tx.Commit(); err != nil {
 		return "", false, err
 	}
-	committed = true
 	return id, true, nil
 }
 

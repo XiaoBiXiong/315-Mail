@@ -2,7 +2,7 @@ import { useState } from "react"
 import { Archive, HardDrive, Inbox, Paperclip, Send } from "lucide-react"
 import type { MailStats } from "@/lib/api"
 import { uiText, useLanguage } from "@/lib/language"
-import { cn, formatBytes } from "@/lib/utils"
+import { formatBytes } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
@@ -23,7 +23,6 @@ export function MailStatistics({
   const total = stats.totalMessages
   const read = Math.max(0, total - stats.unreadMessages)
   const readRatio = total > 0 ? read / total : 0
-  const quotaRatio = stats.quotaBytes > 0 ? stats.storageBytes / stats.quotaBytes : 0
   const max = Math.max(1, ...folders.map((folder) => folder[metric]))
   const countRole = (role: string) =>
     stats.byFolder
@@ -40,17 +39,19 @@ export function MailStatistics({
     },
   ]
   return (
-    <div className="space-y-4" data-lanqin-i18n-ignore>
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+    <div className="space-y-3 sm:space-y-4" data-lanqin-i18n-ignore>
+      <div className="grid grid-cols-2 gap-1.5 sm:gap-3 xl:grid-cols-4">
         {metrics.map(({ label, value, icon: Icon }) => (
           <Card key={label} className="shadow-none">
-            <CardContent className="flex items-center gap-3 p-4">
-              <div className="rounded-lg bg-muted p-2.5">
+            <CardContent className="flex min-w-0 items-center gap-2 p-2.5 sm:gap-3 sm:p-4">
+              <div className="hidden rounded-lg bg-muted p-2.5 sm:block">
                 <Icon className="h-4 w-4 text-muted-foreground" aria-hidden />
               </div>
               <div className="min-w-0 flex-1">
-                <div className="text-sm text-muted-foreground">{label}</div>
-                <div className="mt-1 text-xl font-semibold tabular-nums">{value}</div>
+                <div className="text-[11px] text-muted-foreground sm:text-sm">{label}</div>
+                <div className="mt-0.5 truncate text-base font-semibold tabular-nums sm:mt-1 sm:text-xl">
+                  {value}
+                </div>
               </div>
             </CardContent>
           </Card>
@@ -121,7 +122,7 @@ export function MailStatistics({
             <CardTitle>{uiText("阅读状态")}</CardTitle>
           </CardHeader>
           <CardContent>
-            <div className="relative mx-auto mb-6 h-44 w-44">
+            <div className="relative mx-auto mb-4 h-32 w-32 sm:mb-6 sm:h-44 sm:w-44">
               <svg viewBox="0 0 120 120" className="h-full w-full -rotate-90" aria-hidden>
                 <circle
                   cx="60"
@@ -165,58 +166,16 @@ export function MailStatistics({
       </div>
       <Card className="shadow-none">
         <CardHeader className="flex-row items-center justify-between space-y-0">
-          <CardTitle>{uiText("存储用量")}</CardTitle>
+          <CardTitle>{uiText("总容量")}</CardTitle>
           <HardDrive className="h-5 w-5 text-muted-foreground" aria-hidden />
         </CardHeader>
         <CardContent className="space-y-4">
-          <div className="flex flex-wrap items-end justify-between gap-2">
-            <div className="text-2xl font-semibold tabular-nums">
-              {formatBytes(stats.storageBytes)}
-              {stats.quotaBytes > 0 && (
-                <span className="ml-2 text-sm font-normal text-muted-foreground">
-                  / {formatBytes(stats.quotaBytes)}
-                </span>
-              )}
-            </div>
-            <Badge variant={quotaRatio >= 0.9 ? "destructive" : "secondary"}>
-              {stats.quotaBytes > 0 ? percent(quotaRatio) : uiText("未设置容量上限")}
-            </Badge>
+          <div className="text-2xl font-semibold tabular-nums">
+            {formatBytes(stats.totalStorageUsedBytes)}
           </div>
-          {stats.quotaBytes > 0 && (
-            <>
-              <div className="h-2.5 overflow-hidden rounded-full bg-muted" aria-hidden>
-                <div
-                  className={cn(
-                    "h-full rounded-full bg-foreground",
-                    quotaRatio >= 0.9 && "bg-destructive"
-                  )}
-                  style={{ width: `${Math.min(100, Math.max(0, quotaRatio * 100))}%` }}
-                />
-              </div>
-              <div className="flex flex-wrap justify-between gap-2 text-sm text-muted-foreground">
-                <span>
-                  {uiText("剩余容量：{0}", [
-                    formatBytes(Math.max(0, stats.quotaBytes - stats.storageBytes)),
-                  ])}
-                </span>
-                <span className={cn(quotaRatio >= 0.9 && "text-destructive")}>
-                  {quotaRatio >= 1
-                    ? uiText("存储容量已用尽")
-                    : quotaRatio >= 0.9
-                      ? uiText("存储容量即将用尽")
-                      : uiText("存储容量使用正常")}
-                </span>
-              </div>
-            </>
-          )}
           <div className="flex flex-wrap items-center justify-between gap-2 border-t pt-4 text-sm">
             <span className="text-muted-foreground">{uiText("附件")}</span>
-            <span className="tabular-nums">
-              {uiText("{0} 个附件 · {1}", [
-                number(stats.attachmentCount),
-                formatBytes(stats.attachmentBytes),
-              ])}
-            </span>
+            <span className="tabular-nums">{formatBytes(stats.attachmentBytes)}</span>
           </div>
         </CardContent>
       </Card>

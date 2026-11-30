@@ -9,9 +9,11 @@ import (
 	"time"
 )
 
-const externalSchemaVersion = 12
+const externalSchemaVersion = 19
 
 var externalSchemaTables = []string{
+	"account_identities",
+	"mailbox_management",
 	"domain_collections",
 	"domain_collection_audit",
 	"local_delivery_jobs",
@@ -163,8 +165,29 @@ func initializeExternalSchemaOnConn(ctx context.Context, conn *sql.Conn, driver 
 		if err := migrateExternalSchemaV12(ctx, conn, driver); err != nil {
 			return err
 		}
+		if err := migrateExternalSchemaV13(ctx, conn, driver); err != nil {
+			return err
+		}
 		pushTable := strings.Replace(mailboxPushExternalTable(driver), "CREATE TABLE ", "CREATE TABLE IF NOT EXISTS ", 1)
 		if _, err := conn.ExecContext(ctx, pushTable); err != nil {
+			return err
+		}
+		if err := migrateExternalSchemaV14(ctx, conn, driver); err != nil {
+			return err
+		}
+		if err := migrateExternalSchemaV15(ctx, conn, driver); err != nil {
+			return err
+		}
+		if err := migrateExternalSchemaV16(ctx, conn, driver); err != nil {
+			return err
+		}
+		if err := migrateExternalSchemaV17(ctx, conn, driver); err != nil {
+			return err
+		}
+		if err := migrateExternalSchemaV18(ctx, conn, driver); err != nil {
+			return err
+		}
+		if err := migrateExternalSchemaV19(ctx, conn, driver); err != nil {
 			return err
 		}
 		idx := `CREATE INDEX IF NOT EXISTS idx_mailbox_push_recipient ON mailbox_push_requests(to_user_id,status,created_at DESC)`
@@ -211,7 +234,7 @@ func initializeExternalSchemaOnConn(ctx context.Context, conn *sql.Conn, driver 
 	for _, migration := range []struct {
 		version int
 		name    string
-	}{{1, migrationName}, {2, "external_schema_v2_linuxdo_sso"}, {3, "external_schema_v3_registration_invites"}, {4, "external_schema_v4_telegram_notifications"}, {5, "external_schema_v5_login_rate_limits"}, {6, "external_schema_v6_queue_leases"}, {7, "external_schema_v7_message_threads"}, {8, "external_schema_v8_mailbox_quota"}, {9, "external_schema_v9_invite_groups_mailbox_rate"}, {10, "external_schema_v10_session_indexes_totp_replay"}, {11, "external_schema_v11_smtp_rate_recipients"}, {12, "external_schema_v12_domain_collection"}} {
+	}{{1, migrationName}, {2, "external_schema_v2_linuxdo_sso"}, {3, "external_schema_v3_registration_invites"}, {4, "external_schema_v4_telegram_notifications"}, {5, "external_schema_v5_login_rate_limits"}, {6, "external_schema_v6_queue_leases"}, {7, "external_schema_v7_message_threads"}, {8, "external_schema_v8_mailbox_quota"}, {9, "external_schema_v9_invite_groups_mailbox_rate"}, {10, "external_schema_v10_session_indexes_totp_replay"}, {11, "external_schema_v11_smtp_rate_recipients"}, {12, "external_schema_v12_domain_collection"}, {13, "external_schema_v13_folder_order"}, {14, "external_schema_v14_transfer_options"}, {15, "external_schema_v15_profile_order"}, {16, "external_schema_v16_thread_index"}, {17, "external_schema_v17_mailbox_management"}, {18, "external_schema_v18_account_identity"}, {19, "external_schema_v19_transfer_recall"}} {
 		marker := fmt.Sprintf("INSERT INTO schema_migrations(version,name,applied_at) VALUES(%d,'%s',CURRENT_TIMESTAMP)", migration.version, migration.name)
 		if _, err := executor.ExecContext(ctx, marker); err != nil {
 			return fmt.Errorf("external schema: record v%d: %w", migration.version, err)
@@ -244,6 +267,11 @@ func mailboxPushExternalTable(driver string) string {
 			updated_at VARCHAR(35) NOT NULL,
 			resolved_at VARCHAR(35),
 			resolved_by VARCHAR(64),
+ keep_messages INTEGER NOT NULL DEFAULT 1,
+ cooldown_until VARCHAR(35) NOT NULL DEFAULT '',
+ transfer_note TEXT,
+ accepted_at VARCHAR(35) NOT NULL DEFAULT '',
+ cooldown_minutes INTEGER NOT NULL DEFAULT -1,
 			pending_mailbox_id VARCHAR(64) GENERATED ALWAYS AS (CASE WHEN status='pending' THEN mailbox_id ELSE NULL END) STORED
 		)`
 	if driver == databaseDriverMySQL {
@@ -402,6 +430,24 @@ func validateExternalSchema(ctx context.Context, conn dbQueryer, actual []string
 	if err := conn.QueryRowContext(ctx, "SELECT name FROM schema_migrations WHERE version=12").Scan(&name); err != nil || name != "external_schema_v12_domain_collection" {
 		return fmt.Errorf("external schema: invalid v12 migration marker")
 	}
+	if err := conn.QueryRowContext(ctx, "SELECT name FROM schema_migrations WHERE version=13").Scan(&name); err != nil || name != "external_schema_v13_folder_order" {
+		return fmt.Errorf("external schema: invalid v13 migration marker")
+	}
+	if err := conn.QueryRowContext(ctx, "SELECT name FROM schema_migrations WHERE version=14").Scan(&name); err != nil || name != "external_schema_v14_transfer_options" {
+		return fmt.Errorf("external schema: invalid v14 migration marker")
+	}
+	if err := conn.QueryRowContext(ctx, "SELECT name FROM schema_migrations WHERE version=15").Scan(&name); err != nil || name != "external_schema_v15_profile_order" {
+		return fmt.Errorf("external schema: invalid v15 migration marker")
+	}
+	if err := conn.QueryRowContext(ctx, "SELECT name FROM schema_migrations WHERE version=17").Scan(&name); err != nil || name != "external_schema_v17_mailbox_management" {
+		return fmt.Errorf("external schema: invalid v17 migration marker")
+	}
+	if err := conn.QueryRowContext(ctx, "SELECT name FROM schema_migrations WHERE version=18").Scan(&name); err != nil || name != "external_schema_v18_account_identity" {
+		return fmt.Errorf("external schema: invalid v18 migration marker")
+	}
+	if err := conn.QueryRowContext(ctx, "SELECT name FROM schema_migrations WHERE version=19").Scan(&name); err != nil || name != "external_schema_v19_transfer_recall" {
+		return fmt.Errorf("external schema: invalid v19 migration marker")
+	}
 	return nil
 }
 
@@ -418,7 +464,7 @@ func migrateExternalSchemaV2(ctx context.Context, conn *sql.Conn, driver string,
 	}
 	legacy := make([]string, 0, len(externalSchemaTables)-7)
 	for _, table := range externalSchemaTables {
-		if table == "domain_collections" || table == "domain_collection_audit" || table == "local_delivery_jobs" {
+		if table == "account_identities" || table == "mailbox_management" || table == "domain_collections" || table == "domain_collection_audit" || table == "local_delivery_jobs" {
 			continue
 		}
 		if table != "oauth_identities" && table != "oauth_login_states" && table != "oauth_registration_challenges" && table != "registration_invites" && table != "telegram_notification_settings" && table != "telegram_notification_outbox" && table != "login_rate_limits" {
@@ -483,7 +529,7 @@ func migrateExternalSchemaV3(ctx context.Context, conn *sql.Conn, driver string,
 	}
 	legacy := make([]string, 0, len(externalSchemaTables)-4)
 	for _, table := range externalSchemaTables {
-		if table == "domain_collections" || table == "domain_collection_audit" || table == "local_delivery_jobs" {
+		if table == "account_identities" || table == "mailbox_management" || table == "domain_collections" || table == "domain_collection_audit" || table == "local_delivery_jobs" {
 			continue
 		}
 		if table != "registration_invites" && table != "telegram_notification_settings" && table != "telegram_notification_outbox" && table != "login_rate_limits" {
@@ -577,7 +623,7 @@ func migrateExternalSchemaV4(ctx context.Context, conn *sql.Conn, driver string,
 	}
 	legacy := make([]string, 0, len(externalSchemaTables)-3)
 	for _, table := range externalSchemaTables {
-		if table == "domain_collections" || table == "domain_collection_audit" || table == "local_delivery_jobs" {
+		if table == "account_identities" || table == "mailbox_management" || table == "domain_collections" || table == "domain_collection_audit" || table == "local_delivery_jobs" {
 			continue
 		}
 		if table != "telegram_notification_settings" && table != "telegram_notification_outbox" && table != "login_rate_limits" {
@@ -655,7 +701,7 @@ func migrateExternalSchemaV5(ctx context.Context, conn *sql.Conn, driver string,
 	}
 	legacy := make([]string, 0, len(externalSchemaTables)-1)
 	for _, table := range externalSchemaTables {
-		if table == "domain_collections" || table == "domain_collection_audit" || table == "local_delivery_jobs" {
+		if table == "account_identities" || table == "mailbox_management" || table == "domain_collections" || table == "domain_collection_audit" || table == "local_delivery_jobs" {
 			continue
 		}
 		if table != "login_rate_limits" {

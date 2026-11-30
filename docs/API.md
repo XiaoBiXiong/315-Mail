@@ -407,7 +407,6 @@ Authorization: Bearer lq_xxx
       "localPart": "alice",
       "address": "alice@example.com",
       "displayName": "Alice",
-      "quotaMb": 1024,
       "status": "active",
       "createdAt": "2026-06-29T00:00:00Z"
     }
@@ -435,7 +434,6 @@ Content-Type: application/json
   "localPart": "alice",
   "displayName": "Alice",
   "password": "Password123!",
-  "quotaMb": 1024,
   "ownerEmail": "alice@example.com"
 }
 ```
@@ -450,7 +448,6 @@ Content-Type: application/json
 | `localPart` | Yes | Local part of the address. Normalized to lowercase; only `a-z 0-9 . _ % + -` are kept, other characters stripped / 地址本地部分。会规范化为小写，仅保留 `a-z 0-9 . _ % + -`，其余字符会被移除 |
 | `password` | Yes | At least 8 characters. Used as the mailbox password / 至少 8 位，用作邮箱密码 |
 | `displayName` | No | Defaults to the mailbox address if omitted / 省略时默认使用邮箱地址 |
-| `quotaMb` | No | Mailbox quota in MB / 邮箱配额（MB） |
 | `ownerEmail` | No | Owner's email. See owner resolution below / 拥有者邮箱，见下方拥有者解析规则 |
 | `userId` | No | Bind to an existing user by ID. Takes precedence over `ownerEmail` / 绑定到已有用户的 ID，优先级高于 `ownerEmail` |
 
@@ -496,7 +493,6 @@ Content-Type: application/json
 
 {
   "displayName": "Alice Work",
-  "quotaMb": 2048,
   "status": "active",
   "userId": "usr_xxx"
 }

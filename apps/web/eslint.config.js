@@ -89,6 +89,8 @@ export default [
             "uiText",
             "uiMessage",
             "exactTranslations",
+            "installTranslations",
+            "ensureLanguageData",
           ],
         },
       ],

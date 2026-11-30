@@ -3,6 +3,7 @@ package app
 import "time"
 
 type User struct {
+	Username           string                   `json:"username"`
 	ID                 string                   `json:"id"`
 	Email              string                   `json:"email"`
 	DisplayName        string                   `json:"displayName"`
@@ -26,7 +27,15 @@ type User struct {
 
 type AdminUser struct {
 	User
-	Mailboxes []string `json:"mailboxes"`
+	Mailboxes      []string              `json:"mailboxes"`
+	MailboxDetails []AdminMailboxSummary `json:"mailboxDetails"`
+}
+
+type AdminMailboxSummary struct {
+	ID        string    `json:"id"`
+	Address   string    `json:"address"`
+	Status    string    `json:"status"`
+	CreatedAt time.Time `json:"createdAt"`
 }
 
 type APIToken struct {
@@ -69,11 +78,12 @@ type Mailbox struct {
 	ID                     string    `json:"id"`
 	UserID                 string    `json:"userId"`
 	UserEmail              string    `json:"userEmail,omitempty"`
+	UserUsername           string    `json:"userUsername,omitempty"`
 	DomainID               string    `json:"domainId"`
 	LocalPart              string    `json:"localPart"`
 	Address                string    `json:"address"`
 	DisplayName            string    `json:"displayName"`
-	QuotaMB                int       `json:"quotaMb"`
+	QuotaMB                int       `json:"-"`
 	Status                 string    `json:"status"`
 	CreatedAt              time.Time `json:"createdAt"`
 	Access                 string    `json:"access,omitempty"`
@@ -292,15 +302,15 @@ type BlockedSender struct {
 }
 
 type MailStats struct {
-	TotalMessages   int64                  `json:"totalMessages"`
-	UnreadMessages  int64                  `json:"unreadMessages"`
-	StarredMessages int64                  `json:"starredMessages"`
-	AttachmentCount int64                  `json:"attachmentCount"`
-	AttachmentBytes int64                  `json:"attachmentBytes"`
-	StorageBytes    int64                  `json:"storageBytes"`
-	QuotaBytes      int64                  `json:"quotaBytes"`
-	QuotaUsedPct    float64                `json:"quotaUsedPct"`
-	ByFolder        []MailStatsFolderCount `json:"byFolder"`
+	TotalStorageBytes     int64                  `json:"totalStorageBytes"`
+	TotalStorageUsedBytes int64                  `json:"totalStorageUsedBytes"`
+	TotalMessages         int64                  `json:"totalMessages"`
+	UnreadMessages        int64                  `json:"unreadMessages"`
+	StarredMessages       int64                  `json:"starredMessages"`
+	AttachmentCount       int64                  `json:"attachmentCount"`
+	AttachmentBytes       int64                  `json:"attachmentBytes"`
+	StorageBytes          int64                  `json:"storageBytes"`
+	ByFolder              []MailStatsFolderCount `json:"byFolder"`
 }
 
 type MailStatsFolderCount struct {

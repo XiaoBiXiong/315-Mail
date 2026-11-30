@@ -33,7 +33,7 @@ type loginRateLimitSubject struct {
 
 func loginRateLimitSubjects(account, clientIP string) []loginRateLimitSubject {
 	subjects := make([]loginRateLimitSubject, 0, 2)
-	if account = normalizeEmail(account); account != "" {
+	if account = strings.ToLower(strings.TrimSpace(account)); account != "" {
 		subjects = append(subjects, loginRateLimitSubject{
 			scope: loginRateLimitAccountScope,
 			hash:  loginRateLimitHash(loginRateLimitAccountScope, account),
@@ -150,7 +150,7 @@ func (a *App) upsertLoginFailure(ctx context.Context, tx *sql.Tx, subject loginR
 }
 
 func (a *App) clearLoginAccountFailures(ctx context.Context, account string) error {
-	account = normalizeEmail(account)
+	account = strings.ToLower(strings.TrimSpace(account))
 	if account == "" {
 		return nil
 	}
@@ -177,7 +177,7 @@ func respondLoginRateLimited(w http.ResponseWriter, retryAfter time.Duration) {
 }
 
 func (a *App) auditLoginAttempt(stage, outcome, account, clientIP string) {
-	account = normalizeEmail(account)
+	account = strings.ToLower(strings.TrimSpace(account))
 	clientIP = normalizeLoginClientIP(clientIP)
 	attrs := []any{
 		"stage", stage,

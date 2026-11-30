@@ -1,6 +1,10 @@
+import { UserMailboxCell } from "@/components/admin-user-mailboxes"
 import { DomainCollectionDialog } from "@/components/domain-collection-dialog"
-import { BackupDestinationsSection } from "@/components/backup-destinations-section"
-import { localizePermissionInfo, permissionMessages } from "@/lib/permission-translations"
+import {
+  localizePermissionInfo,
+  permissionGroupName,
+  permissionMessages,
+} from "@/lib/permission-translations"
 import { dnsCheckMessage, dnsStatusLabel } from "@/lib/diagnostic-messages"
 import { uiMessage, type UiText, uiText, useLanguage as useUiLanguage } from "@/lib/language"
 import { errorMessage } from "@/lib/ui-errors"
@@ -103,6 +107,12 @@ import { useMe } from "@/hooks/use-me"
 import { useToast } from "@/hooks/use-toast"
 import { hasAnyPermission, hasPermission } from "@/lib/permissions"
 import type { PermissionKey } from "@/lib/api-types"
+
+const BackupDestinationsSection = React.lazy(() =>
+  import("@/components/backup-destinations-section").then((module) => ({
+    default: module.BackupDestinationsSection,
+  }))
+)
 
 type PendingConfirm = {
   title: UiText
@@ -214,9 +224,9 @@ export function AdminPage() {
     (group) => group.id !== "pg_super_admin" && group.id !== "pg_regular_user"
   )
   return (
-    <ScrollArea className="h-[calc(100svh-3rem)] md:h-svh">
-      <main className="p-4 sm:p-6">
-        <div className="mb-6 flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
+    <ScrollArea className="min-w-0 h-[calc(100svh-3rem)] md:h-svh max-md:[&>[data-radix-scroll-area-viewport]>div]:!block">
+      <main className="min-w-0 max-w-full p-3 sm:p-6">
+        <div className="mb-6 hidden flex-col gap-4 md:flex md:flex-row md:items-center md:justify-between">
           <h1 className="text-2xl font-semibold tracking-tight">
             {uiText(sectionLabels[section])}
           </h1>
@@ -280,7 +290,11 @@ export function AdminPage() {
         {section === "settings" && (
           <SystemSettingsSection settings={settings.data} domains={domainItems} />
         )}
-        {section === "backups" && user?.role === "admin" && <BackupDestinationsSection />}
+        {section === "backups" && user?.role === "admin" && (
+          <React.Suspense fallback={null}>
+            <BackupDestinationsSection />
+          </React.Suspense>
+        )}
       </main>
     </ScrollArea>
   )
@@ -508,8 +522,8 @@ function UsersSection({
     const keyword = query.trim().toLowerCase()
     const matchesKeyword =
       !keyword ||
-      [user.id, user.email, user.displayName, ...(user.mailboxes || [])].some((value) =>
-        value.toLowerCase().includes(keyword)
+      [user.id, user.email, user.username || "", user.displayName, ...(user.mailboxes || [])].some(
+        (value) => value.toLowerCase().includes(keyword)
       )
     const matchesRole = roleFilter === "all" || user.role === roleFilter
     const matchesStatus =
@@ -554,9 +568,15 @@ function UsersSection({
         <CardHeader>
           <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
             <CardTitle>{uiText("用户管理")}</CardTitle>
-            <div className="flex flex-wrap gap-2">
-              <Button variant="outline" onClick={onRefresh} disabled={refreshing}>
-                <RefreshCcw className={cn("mr-2 h-4 w-4", refreshing && "animate-spin")} />
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                variant="outline"
+                size="sm"
+                className="min-w-20"
+                onClick={onRefresh}
+                disabled={refreshing}
+              >
+                <RefreshCcw className={cn("h-4 w-4", refreshing && "animate-spin")} />
                 {refreshing ? uiText("刷新中...") : uiText("刷新")}
               </Button>
               {canCreate && <CreateUserDialog permissionGroups={permissionGroups} />}
@@ -580,8 +600,8 @@ function UsersSection({
                   <Input
                     value={query}
                     onChange={(event) => setQuery(event.target.value)}
-                    placeholder={uiText("搜索用户、邮箱、显示名称或 ID")}
-                    aria-label={uiText("搜索用户、邮箱、显示名称或 ID")}
+                    placeholder={uiText("搜索用户名、昵称、邮箱或 ID")}
+                    aria-label={uiText("搜索用户名、昵称、邮箱或 ID")}
                     className="pl-9"
                   />
                 </div>
@@ -621,7 +641,7 @@ function UsersSection({
               </div>
               <div className="space-y-3 md:hidden">
                 {filteredUsers.map((user) => (
-                  <div key={user.id} className="rounded-lg border p-4">
+                  <div key={user.id} className="min-w-0 space-y-2 rounded-lg border p-3">
                     <div className="flex items-start justify-between gap-3">
                       <div className="min-w-0">
                         <Button
@@ -631,11 +651,17 @@ function UsersSection({
                             detailTrigger.current = event.currentTarget
                             setDetailUserId(user.id)
                           }}
-                          aria-label={uiText("查看用户详情：{0}", [user.displayName || user.email])}
+                          aria-label={uiText("查看用户详情：{0}", [
+                            user.displayName || user.username || user.email,
+                          ])}
                         >
-                          <span className="truncate">{user.displayName || user.email}</span>
+                          <span className="truncate">
+                            {user.displayName || user.username || user.email}
+                          </span>
                         </Button>
-                        <div className="truncate text-xs text-muted-foreground">{user.email}</div>
+                        <div className="truncate text-xs text-muted-foreground">
+                          {user.username || user.email}
+                        </div>
                       </div>
                       <UserActions
                         user={user}
@@ -645,7 +671,9 @@ function UsersSection({
                             ? () =>
                                 setPendingConfirm({
                                   title: "删除用户？",
-                                  description: uiMessage("将删除 {0} 及其关联数据。", [user.email]),
+                                  description: uiMessage("将删除 {0} 及其关联数据。", [
+                                    user.username || user.email,
+                                  ]),
                                   confirmText: "删除用户",
                                   onConfirm: () => remove.mutate(user.id),
                                 })
@@ -653,20 +681,18 @@ function UsersSection({
                         }
                       />
                     </div>
-                    <div className="mt-3 flex flex-wrap gap-2">
+                    <div className="flex flex-wrap items-center gap-1.5">
                       <RoleBadge user={user} />
                       <Badge variant={user.disabled ? "secondary" : "default"}>
                         {user.disabled ? uiText("停用") : uiText("正常")}
                       </Badge>
                       <UserSecurityBadge user={user} />
-                    </div>
-                    <div className="mt-3">
                       <UserPermissionGroupsCell user={user} />
                     </div>
-                    <div className="mt-3">
+                    <div className="min-w-0">
                       <UserMailboxCell user={user} />
                     </div>
-                    <div className="mt-3 text-xs text-muted-foreground">
+                    <div className="text-xs text-muted-foreground">
                       {uiText("创建时间：{0}", [formatDateTime(user.createdAt)])}
                     </div>
                   </div>
@@ -700,12 +726,16 @@ function UsersSection({
                               setDetailUserId(user.id)
                             }}
                             aria-label={uiText("查看用户详情：{0}", [
-                              user.displayName || user.email,
+                              user.displayName || user.username || user.email,
                             ])}
                           >
-                            <span className="truncate">{user.displayName || user.email}</span>
+                            <span className="truncate">
+                              {user.displayName || user.username || user.email}
+                            </span>
                           </Button>
-                          <div className="text-xs text-muted-foreground">{user.email}</div>
+                          <div className="text-xs text-muted-foreground">
+                            {user.username || user.email}
+                          </div>
                         </TableCell>
                         <TableCell>
                           <RoleBadge user={user} />
@@ -737,7 +767,7 @@ function UsersSection({
                                     setPendingConfirm({
                                       title: "删除用户？",
                                       description: uiMessage("将删除 {0} 及其关联数据。", [
-                                        user.email,
+                                        user.username || user.email,
                                       ]),
                                       confirmText: "删除用户",
                                       onConfirm: () => remove.mutate(user.id),
@@ -812,8 +842,8 @@ function PermissionGroupsSection({
   const filtered = groups.filter((group) => {
     const keyword = query.trim().toLowerCase()
     if (!keyword) return true
-    return [group.name, group.description, ...group.permissions].some((value) =>
-      value.toLowerCase().includes(keyword)
+    return [permissionGroupName(group), group.name, group.description, ...group.permissions].some(
+      (value) => value.toLowerCase().includes(keyword)
     )
   })
   const isEditable = (group: PermissionGroup) => group.id !== "pg_super_admin"
@@ -823,7 +853,7 @@ function PermissionGroupsSection({
       <CardHeader>
         <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
           <div>
-            <CardTitle>{uiText("权限组管理")}</CardTitle>
+            <CardTitle>{uiText("权限管理")}</CardTitle>
             <p className="mt-1 text-sm text-muted-foreground">
               {uiText(
                 "注册用户默认继承“普通用户”系统组；编辑该组并取消“发送邮件”即可统一设为只收不发。"
@@ -849,11 +879,7 @@ function PermissionGroupsSection({
               <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-2">
-                    <div className="font-medium">
-                      {group.id === "pg_super_admin" || group.id === "pg_regular_user"
-                        ? uiText(group.name)
-                        : group.name}
-                    </div>
+                    <div className="font-medium">{permissionGroupName(group)}</div>
                     {group.system && <Badge variant="outline">{uiText("系统组")}</Badge>}
                     {!group.system && <Badge variant="secondary">{uiText("自定义")}</Badge>}
                     <Badge variant="outline">{uiText("{0} 人", [group.userCount])}</Badge>
@@ -951,7 +977,9 @@ function PermissionGroupDialog({
   const defaultLimitsQuery = useQuery({
     queryKey: ["admin", "permission-limits", "defaults"],
     queryFn: api.defaultPermissionLimits,
-    enabled: dialogOpen,
+    enabled: dialogOpen && !group,
+    staleTime: Infinity,
+    refetchOnWindowFocus: false,
   })
   const defaultLimits = defaultLimitsQuery.data || defaultPermissionLimits
   const [permissions, setPermissions] = React.useState<PermissionKey[]>(group?.permissions || [])
@@ -994,7 +1022,10 @@ function PermissionGroupDialog({
   return (
     <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
       {trigger}
-      <DialogContent className="max-h-[86vh] overflow-y-auto sm:max-w-3xl">
+      <DialogContent
+        className="max-h-[90svh] overflow-y-auto sm:max-w-4xl"
+        aria-describedby={undefined}
+      >
         <DialogHeader>
           <DialogTitle>{group ? uiText("编辑权限组") : uiText("创建权限组")}</DialogTitle>
         </DialogHeader>
@@ -1120,91 +1151,65 @@ function PermissionLimitEditor({
   useUiLanguage()
 
   function update(key: keyof PermissionLimits, raw: string) {
-    const next = Number(raw)
-    onChange({ ...value, [key]: Number.isFinite(next) && next > 0 ? Math.floor(next) : 0 })
+    onChange({ ...value, [key]: raw === "" ? Number.NaN : Number(raw) })
   }
+  const sections: { title: string; fields: { key: keyof PermissionLimits; label: string }[] }[] = [
+    {
+      title: "容量与邮箱",
+      fields: [
+        { key: "totalStorageMb", label: "总容量 MB" },
+        { key: "maxAttachmentMb", label: "附件上限 MB" },
+        { key: "maxMailboxes", label: "邮箱数量上限" },
+        { key: "maxMailboxesPerDay", label: "每日新建邮箱上限" },
+      ],
+    },
+    {
+      title: "发送限制",
+      fields: [
+        { key: "smtpDailyLimit", label: "SMTP 每日收件人数" },
+        { key: "smtpMinuteLimit", label: "SMTP 每分钟封数" },
+      ],
+    },
+    {
+      title: "客户端限制",
+      fields: [
+        { key: "imapMinuteLimit", label: "IMAP 每分钟认证次数" },
+        { key: "pop3MinuteLimit", label: "POP3 每分钟认证次数" },
+      ],
+    },
+  ]
   return (
-    <div className="space-y-3 rounded-lg border p-3">
-      <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
-        <Label>{uiText("账号配额")}</Label>
-        <span className="text-xs text-muted-foreground">{uiText("填 0 表示不限制")}</span>
+    <section className="space-y-4 rounded-xl border bg-muted/20 p-4 sm:p-5">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h3 className="text-sm font-semibold">{uiText("账号配额")}</h3>
+        <Badge variant="outline" className="font-normal">
+          {uiText("填 0 表示不限制")}
+        </Badge>
       </div>
-      <div className="grid gap-3 md:grid-cols-3">
-        <div className="space-y-2">
-          <Label>{uiText("附件上限 MB")}</Label>
-          <Input
-            type="number"
-            min={0}
-            value={value.maxAttachmentMb}
-            onChange={(event) => update("maxAttachmentMb", event.target.value)}
-          />
-        </div>
-        <div className="space-y-2">
-          <Label>{uiText("SMTP 每日收件人数")}</Label>
-          <Input
-            type="number"
-            min={0}
-            value={value.smtpDailyLimit}
-            onChange={(event) => update("smtpDailyLimit", event.target.value)}
-          />
-        </div>
-        <div className="space-y-2">
-          <Label>{uiText("SMTP 每分钟封数")}</Label>
-          <Input
-            type="number"
-            min={0}
-            value={value.smtpMinuteLimit}
-            onChange={(event) => update("smtpMinuteLimit", event.target.value)}
-          />
-        </div>
-        <div className="space-y-2">
-          <Label>{uiText("IMAP 每分钟命令数")}</Label>
-          <Input
-            type="number"
-            min={0}
-            value={value.imapMinuteLimit}
-            onChange={(event) => update("imapMinuteLimit", event.target.value)}
-          />
-        </div>
-        <div className="space-y-2">
-          <Label>{uiText("POP3 每分钟命令数")}</Label>
-          <Input
-            type="number"
-            min={0}
-            value={value.pop3MinuteLimit}
-            onChange={(event) => update("pop3MinuteLimit", event.target.value)}
-          />
-        </div>
-        <div className="space-y-2">
-          <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
-            <Label>{uiText("邮箱数量上限")}</Label>
-            <Badge variant="outline">{uiText("按当前拥有邮箱数计算")}</Badge>
+      {sections.map((section) => (
+        <section key={section.title} className="space-y-4 rounded-lg border bg-background p-4">
+          <h4 className="text-sm font-medium">{uiText(section.title)}</h4>
+          <div className="grid gap-x-6 gap-y-4 sm:grid-cols-2">
+            {section.fields.map(({ key, label }) => (
+              <div key={key} className="min-w-0 space-y-2">
+                <Label htmlFor={`limit-${key}`} className="text-sm">
+                  {uiText(label)}
+                </Label>
+                <Input
+                  id={`limit-${key}`}
+                  type="number"
+                  min={0}
+                  step={1}
+                  required
+                  value={Number.isFinite(value[key]) ? value[key] : ""}
+                  onChange={(event) => update(key, event.target.value)}
+                />
+              </div>
+            ))}
           </div>
-          <Input
-            type="number"
-            min={0}
-            value={value.maxMailboxes}
-            onChange={(event) => update("maxMailboxes", event.target.value)}
-          />
-          <Badge variant="outline">{uiText("删除邮箱会释放总额度")}</Badge>
-        </div>
-        <div className="space-y-2">
-          <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
-            <Label>{uiText("每日新建邮箱上限")}</Label>
-            <span className="text-xs text-muted-foreground">{uiText("滚动 24 小时")}</span>
-          </div>
-          <Input
-            type="number"
-            min={0}
-            value={value.maxMailboxesPerDay}
-            onChange={(event) => update("maxMailboxesPerDay", event.target.value)}
-          />
-          <span className="block text-xs text-muted-foreground">
-            {uiText("额度不累积，与数量上限同时生效")}
-          </span>
-        </div>
-      </div>
-    </div>
+        </section>
+      ))}
+    </section>
   )
 }
 
@@ -1244,6 +1249,13 @@ function PermissionLimitBadges({ limits }: { limits?: PermissionLimits }) {
   const value = limits || defaultLimitsQuery.data || defaultPermissionLimits
   return (
     <div className="mt-3 flex flex-wrap gap-1.5">
+      <Badge variant="secondary" className="font-normal">
+        {uiText("总容量 {0}", [
+          value.totalStorageMb > 0
+            ? formatBytes(value.totalStorageMb * 1024 * 1024)
+            : uiText("不限"),
+        ])}
+      </Badge>
       <Badge variant="secondary" className="font-normal">
         {uiText("附件 {0}", [limitText(value.maxAttachmentMb, "MB")])}
       </Badge>
@@ -1449,7 +1461,7 @@ function MailboxesSection({
                 <div className="min-w-0">
                   <div className="truncate font-medium">{mailbox.address}</div>
                   <div className="truncate text-xs text-muted-foreground">
-                    {mailbox.userEmail || mailbox.userId}
+                    {mailbox.userUsername || mailbox.userId}
                   </div>
                 </div>
                 <MailboxActions
@@ -1471,9 +1483,14 @@ function MailboxesSection({
               </div>
               <div className="mt-3 flex flex-wrap gap-2">
                 <Badge variant={mailbox.status === "active" ? "default" : "secondary"}>
-                  {mailbox.status === "active" ? uiText("启用") : uiText("停用")}
+                  {uiText(
+                    mailbox.status === "released"
+                      ? "释放中"
+                      : mailbox.status === "active"
+                        ? "启用"
+                        : "停用"
+                  )}
                 </Badge>
-                <Badge variant="outline">{uiText("{0}", [mailbox.quotaMb])} MB</Badge>
                 <Badge variant="outline">{mailbox.displayName || uiText("未命名")}</Badge>
               </div>
             </div>
@@ -1484,9 +1501,8 @@ function MailboxesSection({
             <TableHeader>
               <TableRow>
                 <TableHead>{uiText("地址")}</TableHead>
-                <TableHead>{uiText("归属用户")}</TableHead>
+                <TableHead>{uiText("归属账号")}</TableHead>
                 <TableHead>{uiText("名称")}</TableHead>
-                <TableHead>{uiText("配额")}</TableHead>
                 <TableHead>{uiText("状态")}</TableHead>
                 <TableHead className="w-16"></TableHead>
               </TableRow>
@@ -1496,13 +1512,18 @@ function MailboxesSection({
                 <TableRow key={mailbox.id}>
                   <TableCell className="font-medium">{mailbox.address}</TableCell>
                   <TableCell className="text-muted-foreground">
-                    {mailbox.userEmail || mailbox.userId}
+                    {mailbox.userUsername || mailbox.userId}
                   </TableCell>
                   <TableCell>{mailbox.displayName}</TableCell>
-                  <TableCell>{uiText("{0}", [mailbox.quotaMb])} MB</TableCell>
                   <TableCell>
                     <Badge variant={mailbox.status === "active" ? "default" : "secondary"}>
-                      {mailbox.status === "active" ? uiText("启用") : uiText("停用")}
+                      {uiText(
+                        mailbox.status === "released"
+                          ? "释放中"
+                          : mailbox.status === "active"
+                            ? "启用"
+                            : "停用"
+                      )}
                     </Badge>
                   </TableCell>
                   <TableCell>
@@ -1819,11 +1840,11 @@ function AdminMessagesSection({ mailboxes }: { mailboxes: MailboxType[] }) {
         </div>
         <div className="space-y-3 md:hidden">
           {items.map((message) => (
-            <div key={message.id} className="rounded-lg border p-4">
+            <div key={message.id} className="min-w-0 rounded-lg border p-3">
               <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0">
                   <div className="truncate font-medium">{message.subject}</div>
-                  <div className="mt-1 line-clamp-2 text-xs text-muted-foreground">
+                  <div className="mt-1 line-clamp-2 break-words text-xs text-muted-foreground">
                     {message.snippet}
                   </div>
                 </div>
@@ -2400,6 +2421,7 @@ function SystemSettingsSection({
   const refreshFavicon = React.useCallback(() => {
     const icon = document.querySelector<HTMLLinkElement>('link[rel="icon"]')
     if (icon) icon.href = `/api/favicon.ico?v=${Date.now()}`
+    window.dispatchEvent(new Event("site-icon-updated"))
   }, [])
   const faviconUpload = useMutation({
     mutationFn: api.uploadFavicon,
@@ -2440,7 +2462,7 @@ function SystemSettingsSection({
       api.updateSystemSettings({
         publicHostname: fieldValue(form, "publicHostname", settings?.publicHostname || ""),
         publicBaseUrl: fieldValue(form, "publicBaseUrl", settings?.publicBaseUrl || ""),
-        siteTitle: fieldValue(form, "siteTitle", settings?.siteTitle || "LanQin Email"),
+        siteTitle: fieldValue(form, "siteTitle", settings?.siteTitle || "315Mail"),
         smtpHost: fieldValue(form, "smtpHost", settings?.smtpHost || ""),
         smtpPort: fieldValue(form, "smtpPort", settings?.smtpPort || "25"),
         smtpUsername: fieldValue(form, "smtpUsername", settings?.smtpUsername || ""),
@@ -2604,7 +2626,7 @@ function SystemSettingsSection({
             <Field
               name="siteTitle"
               label={uiText("网站标题")}
-              defaultValue={settings?.siteTitle || "LanQin Email"}
+              defaultValue={settings?.siteTitle || "315Mail"}
               maxLength={80}
             />
             <Field
@@ -3288,9 +3310,7 @@ function RegistrationInvitesPanel() {
                     <div className="flex flex-wrap gap-1">
                       {item.permissionGroups.map((group) => (
                         <Badge key={group.id} variant="secondary" className="font-normal">
-                          {group.id === "pg_super_admin" || group.id === "pg_regular_user"
-                            ? uiText(group.name)
-                            : group.name}
+                          {permissionGroupName(group)}
                         </Badge>
                       ))}
                     </div>
@@ -4091,31 +4111,6 @@ function invalidateAdmin(qc: ReturnType<typeof useQueryClient>) {
   qc.invalidateQueries({ queryKey: ["me"] })
 }
 
-function UserMailboxCell({ user }: { user: AdminUser }) {
-  useUiLanguage()
-
-  const mailboxes = user.mailboxes || []
-  if (mailboxes.length === 0)
-    return <span className="text-muted-foreground">{uiText("未绑定")}</span>
-  return (
-    <div className="space-y-1">
-      <div className="text-xs text-muted-foreground">
-        {uiText("邮箱数量 {0}", [user.mailboxCount])}
-      </div>
-      <div className="flex max-w-md flex-wrap gap-1">
-        {mailboxes.slice(0, 2).map((mailbox) => (
-          <Badge key={mailbox} variant="outline" className="break-all font-normal">
-            {mailbox}
-          </Badge>
-        ))}
-        {mailboxes.length > 2 && (
-          <Badge variant="secondary">+{uiText("{0}", [mailboxes.length - 2])}</Badge>
-        )}
-      </div>
-    </div>
-  )
-}
-
 function UserSecurityBadge({ user }: { user: AdminUser }) {
   useUiLanguage()
   return (
@@ -4145,8 +4140,8 @@ function UserDetailsDialog({
   )
   const fields: { label: string; value: React.ReactNode }[] = [
     { label: "用户 ID", value: user.id },
-    { label: "显示名称", value: user.displayName || "—" },
-    { label: "登录邮箱", value: user.email },
+    { label: "昵称", value: user.displayName || "—" },
+    { label: "用户名", value: user.username || user.email },
     { label: "创建时间", value: formatDateTime(user.createdAt) },
     { label: "身份", value: <RoleBadge user={user} /> },
     { label: "状态", value: uiText(user.disabled ? "停用" : "正常") },
@@ -4154,6 +4149,7 @@ function UserDetailsDialog({
     { label: "权限组", value: <UserPermissionGroupsCell user={user} /> },
   ]
   const quotaFields = [
+    { label: "总容量 MB", value: limitText(limits.totalStorageMb, "").trim() },
     { label: "已用邮箱额度", value: uiText("{0}", [user.mailboxCount]) },
     { label: "累计创建邮箱", value: uiText("{0}", [user.mailboxesCreatedTotal]) },
     { label: "额外邮箱额度", value: uiText("{0}", [user.mailboxQuotaBonus]) },
@@ -4162,8 +4158,8 @@ function UserDetailsDialog({
     { label: "附件上限 MB", value: limitText(limits.maxAttachmentMb, "").trim() },
     { label: "SMTP 每日收件人数", value: limitText(limits.smtpDailyLimit, "").trim() },
     { label: "SMTP 每分钟封数", value: limitText(limits.smtpMinuteLimit, "").trim() },
-    { label: "IMAP 每分钟命令数", value: limitText(limits.imapMinuteLimit, "").trim() },
-    { label: "POP3 每分钟命令数", value: limitText(limits.pop3MinuteLimit, "").trim() },
+    { label: "IMAP 每分钟认证次数", value: limitText(limits.imapMinuteLimit, "").trim() },
+    { label: "POP3 每分钟认证次数", value: limitText(limits.pop3MinuteLimit, "").trim() },
   ]
   return (
     <Dialog
@@ -4271,9 +4267,7 @@ function UserPermissionGroupsCell({ user }: { user: AdminUser }) {
           variant={group.id === "pg_super_admin" ? "default" : "secondary"}
           className="font-normal"
         >
-          {group.id === "pg_super_admin" || group.id === "pg_regular_user"
-            ? uiText(group.name)
-            : group.name}
+          {permissionGroupName(group)}
         </Badge>
       ))}
     </div>
@@ -4318,11 +4312,7 @@ function PermissionGroupPicker({
                 onCheckedChange={(next) => toggle(group.id, next === true)}
               />
               <span className="min-w-0">
-                <span className="block text-sm font-medium">
-                  {group.id === "pg_super_admin" || group.id === "pg_regular_user"
-                    ? uiText(group.name)
-                    : group.name}
-                </span>
+                <span className="block text-sm font-medium">{permissionGroupName(group)}</span>
                 <span className="line-clamp-2 text-xs text-muted-foreground">
                   {group.system ? uiText(group.description) : group.description}
                 </span>
@@ -4410,7 +4400,9 @@ function UserActions({
           size="sm"
           disabled={user.protected || update.isPending}
           title={user.protected ? uiText("默认管理员不可停用") : undefined}
-          aria-label={uiText(user.disabled ? "启用用户：{0}" : "停用用户：{0}", [user.email])}
+          aria-label={uiText(user.disabled ? "启用用户：{0}" : "停用用户：{0}", [
+            user.username || user.email,
+          ])}
           onClick={() => setPendingStatus(!user.disabled)}
         >
           {user.protected ? uiText("不可停用") : user.disabled ? uiText("启用") : uiText("停用")}
@@ -4422,7 +4414,7 @@ function UserActions({
             variant="ghost"
             size="icon"
             disabled={update.isPending}
-            aria-label={uiText("用户操作：{0}", [user.email])}
+            aria-label={uiText("用户操作：{0}", [user.username || user.email])}
           >
             <MoreHorizontal className="h-4 w-4" />
           </Button>
@@ -4468,7 +4460,9 @@ function UserActions({
       </DropdownMenu>
       <ConfirmDialog
         open={pendingStatus !== null}
-        title={uiMessage(pendingStatus ? "确认停用用户 {0}？" : "确认启用用户 {0}？", [user.email])}
+        title={uiMessage(pendingStatus ? "确认停用用户 {0}？" : "确认启用用户 {0}？", [
+          user.username || user.email,
+        ])}
         confirmText={pendingStatus ? "停用用户" : "启用用户"}
         destructive={pendingStatus === true}
         pending={update.isPending}
@@ -4507,7 +4501,7 @@ function CreateUserDialog({ permissionGroups }: { permissionGroups: PermissionGr
   const create = useMutation({
     mutationFn: (form: FormData) =>
       api.createUser({
-        email: String(form.get("email") || ""),
+        username: String(form.get("username") || ""),
         displayName: String(form.get("displayName") || ""),
         password: String(form.get("password") || ""),
         role,
@@ -4525,7 +4519,7 @@ function CreateUserDialog({ permissionGroups }: { permissionGroups: PermissionGr
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
-        <Button size="sm">
+        <Button size="sm" className="min-w-20">
           <Plus className="h-4 w-4" />
           {uiText("用户")}
         </Button>
@@ -4542,13 +4536,13 @@ function CreateUserDialog({ permissionGroups }: { permissionGroups: PermissionGr
           }}
         >
           <Field
-            name="email"
-            label={uiText("登录邮箱")}
-            type="email"
-            placeholder="user@example.com"
+            name="username"
+            label={uiText("用户名")}
+            minLength={5}
+            placeholder={uiText("用户名")}
           />
-          <Field name="displayName" label={uiText("显示名称")} placeholder={uiText("用户名称")} />
-          <Field name="password" label={uiText("初始密码")} type="password" minLength={8} />
+          <Field name="displayName" label={uiText("昵称")} placeholder={uiText("用户名称")} />
+          <Field name="password" label={uiText("初始密码")} type="password" minLength={9} />
           <div className="grid grid-cols-2 gap-3">
             <SelectField
               label={uiText("身份")}
@@ -4601,7 +4595,8 @@ function MailboxActions({
   useUiLanguage()
 
   const [open, setOpen] = React.useState(false)
-  if (!canUpdate && !onDelete) return null
+  const canEdit = canUpdate && mailbox.status !== "released"
+  if (!canEdit && !onDelete) return null
   return (
     <>
       <DropdownMenu>
@@ -4611,10 +4606,10 @@ function MailboxActions({
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">
-          {canUpdate && (
+          {canEdit && (
             <DropdownMenuItem onSelect={() => setOpen(true)}>{uiText("编辑邮箱")}</DropdownMenuItem>
           )}
-          {canUpdate && onDelete && <DropdownMenuSeparator />}
+          {canEdit && onDelete && <DropdownMenuSeparator />}
           {onDelete && (
             <DropdownMenuItem className="text-destructive" onSelect={onDelete}>
               {uiText("删除邮箱")}
@@ -4622,7 +4617,7 @@ function MailboxActions({
           )}
         </DropdownMenuContent>
       </DropdownMenu>
-      {canUpdate && (
+      {canEdit && (
         <EditMailboxDialog mailbox={mailbox} users={users} open={open} onOpenChange={setOpen} />
       )}
     </>
@@ -4718,8 +4713,13 @@ function EditUserDialog({
             mut.mutate(new FormData(e.currentTarget))
           }}
         >
-          <Field name="email" label={uiText("登录邮箱")} value={user.email} readOnly />
-          <Field name="displayName" label={uiText("显示名称")} defaultValue={user.displayName} />
+          <Field
+            name="email"
+            label={uiText("用户名")}
+            value={user.username || user.email}
+            readOnly
+          />
+          <Field name="displayName" label={uiText("昵称")} defaultValue={user.displayName} />
           <div className="grid grid-cols-2 gap-3">
             <SelectField
               label={uiText("身份")}
@@ -4795,8 +4795,8 @@ function ResetPasswordDialog({
             e.currentTarget.reset()
           }}
         >
-          <Field name="email" label={uiText("用户")} value={user.email} readOnly />
-          <Field name="password" label={uiText("新密码")} type="password" minLength={8} />
+          <Field name="email" label={uiText("用户")} value={user.username || user.email} readOnly />
+          <Field name="password" label={uiText("新密码")} type="password" minLength={9} />
           <DialogFooter>
             <Button disabled={mut.isPending}>
               {mut.isPending ? uiText("重置中...") : uiText("重置")}
@@ -4834,7 +4834,6 @@ function EditMailboxDialog({
       api.updateMailbox(mailbox.id, {
         userId,
         displayName: String(form.get("displayName") || ""),
-        quotaMb: Number(form.get("quotaMb") || 1024),
         status,
       }),
     onSuccess: () => {
@@ -4859,22 +4858,16 @@ function EditMailboxDialog({
         >
           <Field name="address" label={uiText("邮箱地址")} value={mailbox.address} readOnly />
           <SelectField
-            label={uiText("归属用户")}
+            label={uiText("归属账号")}
             value={userId}
             onValueChange={setUserId}
-            items={users.filter((u) => !u.disabled).map((u) => [u.id, u.email])}
+            items={users.filter((u) => !u.disabled).map((u) => [u.id, u.username || u.id])}
           />
-          <div className="grid grid-cols-2 gap-3">
+          <div className="space-y-4">
             <Field
               name="displayName"
-              label={uiText("显示名称")}
+              label={uiText("发件人名称")}
               defaultValue={mailbox.displayName}
-            />
-            <Field
-              name="quotaMb"
-              label={uiText("配额 MB")}
-              type="number"
-              defaultValue={String(mailbox.quotaMb)}
             />
           </div>
           <SelectField
@@ -4964,7 +4957,6 @@ function CreateMailboxDialog({ domains, users }: { domains: Domain[]; users: Adm
         domainId,
         localPart: String(form.get("localPart")),
         displayName: String(form.get("displayName")),
-        quotaMb: Number(form.get("quotaMb") || 1024),
         userId: selectedUserId,
       }),
     onSuccess: () => {
@@ -4996,18 +4988,17 @@ function CreateMailboxDialog({ domains, users }: { domains: Domain[]; users: Adm
         >
           <DomainSelect domains={domains} value={domainId} onChange={setDomainId} />
           <div className="grid grid-cols-2 gap-3">
-            <Field name="localPart" label={uiText("账号")} placeholder="alice" />
-            <Field name="displayName" label={uiText("显示名")} placeholder="Alice" />
+            <Field name="localPart" label={uiText("邮箱前缀")} placeholder="alice" />
+            <Field name="displayName" label={uiText("发件人名称")} placeholder="Alice" />
           </div>
           <SelectField
-            label={uiText("所属用户")}
+            label={uiText("归属账号")}
             value={selectedUserId}
             onValueChange={setUserId}
-            items={activeUsers.map((user) => [user.id, user.email])}
+            items={activeUsers.map((user) => [user.id, user.username || user.id])}
             disabled={activeUsers.length === 0}
           />
           {activeUsers.length === 0 && <Empty text={uiText("请先在用户管理中创建并启用用户")} />}
-          <Field name="quotaMb" label={uiText("配额 MB")} type="number" defaultValue="1024" />
           <DialogFooter>
             <Button disabled={mut.isPending || !domainId || !selectedUserId}>
               {mut.isPending ? uiText("创建中...") : uiText("添加邮箱")}

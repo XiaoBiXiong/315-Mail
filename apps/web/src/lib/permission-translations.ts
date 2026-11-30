@@ -1,6 +1,11 @@
 import type { PermissionInfo, PermissionKey } from "./api-types"
 import { uiText } from "./language"
 
+export function permissionGroupName(group: { id: string; name: string }) {
+  if (group.id === "pg_super_admin") return uiText("管理用户")
+  return group.id === "pg_regular_user" ? uiText(group.name) : group.name
+}
+
 export const permissionMessages: Record<PermissionKey, Omit<PermissionInfo, "key">> = {
   "mail.access": {
     label: "访问邮箱前台",

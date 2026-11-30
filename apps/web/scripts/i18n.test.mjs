@@ -28,9 +28,20 @@ function setup(language = "en", storageFails = false) {
 test("all dictionaries preserve interpolation parameters and translate all three languages", () => {
   const { exactTranslations, uiText } = setup()
   for (const [key, row] of Object.entries(exactTranslations)) {
-    assert.equal(uiText(key, undefined, "zh-CN"), key)
+    assert.equal(uiText(key, undefined, "zh-CN"), row["zh-CN"] ?? key)
     assert.equal(typeof row.en, "string")
     assert.equal(typeof row["zh-TW"], "string")
+  }
+})
+
+test("legacy administrator labels use the current display name without changing user values", () => {
+  const { exactTranslations, uiMessage, uiText } = setup()
+  for (const language of ["zh-CN", "zh-TW", "en"]) {
+    assert.equal(uiText("超级管理员", undefined, language), language === "en" ? "Admin" : "管理")
+    for (const key of Object.keys(exactTranslations).filter(key => key.includes("超级管理员"))) {
+      assert.doesNotMatch(uiText(key, undefined, language), /超级管理员|超級管理員|super administrator/i)
+    }
+    assert.equal(uiText(uiMessage("{0}", ["超级管理员"]), undefined, language), "超级管理员")
   }
 })
 

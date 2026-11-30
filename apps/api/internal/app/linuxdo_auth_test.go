@@ -296,6 +296,7 @@ func TestLinuxDoLoginRejectsUnboundAndDisabledUsers(t *testing.T) {
 
 func TestLinuxDoRegistrationIsTransactionalAndSingleUse(t *testing.T) {
 	a := newTestApp(t)
+	allowRegistrationMailboxesForTest(t, a)
 	profile := linuxDoProfile{Subject: "registration-1", Username: "new-user", DisplayName: "Linux Name"}
 	enableLinuxDoForTest(a, true, &fakeLinuxDoOAuthClient{profile: profile})
 	token, err := a.createLinuxDoRegistrationChallenge(context.Background(), profile)

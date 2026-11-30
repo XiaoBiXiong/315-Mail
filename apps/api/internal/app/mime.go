@@ -284,7 +284,9 @@ func sendSMTPMessage(client *smtp.Client, auth smtp.Auth, from string, recipient
 	if err := wc.Close(); err != nil {
 		return err
 	}
-	return client.Quit()
+	// DATA was acknowledged; a failed QUIT must not cause a duplicate submission.
+	_ = client.Quit()
+	return nil
 }
 
 func htmlEscape(s string) string {

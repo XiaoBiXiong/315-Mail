@@ -1687,6 +1687,7 @@ func TestPermissionGroupMailLimits(t *testing.T) {
 
 func TestOpenRegistrationCreatesLoginUserOnly(t *testing.T) {
 	a := newTestApp(t)
+	allowRegistrationMailboxesForTest(t, a)
 	ts := httptest.NewServer(a.Router())
 	defer ts.Close()
 	client := &testClient{t: t, server: ts}
@@ -2156,6 +2157,7 @@ func TestHTMLPolicyPreservesEmailLayoutStyles(t *testing.T) {
 
 func TestMailSendQueuesSMTPFailureForRetry(t *testing.T) {
 	a := newTestApp(t)
+	stopTestWorkers(a)
 	a.cfg.SMTPHost = "127.0.0.1"
 	a.cfg.SMTPPort = "1"
 	ts := httptest.NewServer(a.Router())
@@ -2382,11 +2384,10 @@ func TestOpenAPIDomainAndMailboxCRUD(t *testing.T) {
 		"localPart":   "api-user",
 		"displayName": "API User",
 		"password":    "Password123!",
-		"quotaMb":     256,
 	}, &mailbox); code != http.StatusCreated {
 		t.Fatalf("create open api mailbox code=%d mailbox=%+v", code, mailbox)
 	}
-	if mailbox.Address != "api-user@api.example.test" || mailbox.QuotaMB != 256 {
+	if mailbox.Address != "api-user@api.example.test" || mailbox.QuotaMB != 0 {
 		t.Fatalf("mailbox=%+v", mailbox)
 	}
 	var mailboxes struct {
@@ -2399,10 +2400,10 @@ func TestOpenAPIDomainAndMailboxCRUD(t *testing.T) {
 		t.Fatalf("mailboxes=%+v", mailboxes.Items)
 	}
 	var updated Mailbox
-	if code := openAdmin.do("POST", "/api/open/mailboxes/"+mailbox.ID, map[string]any{"displayName": "Renamed API User", "quotaMb": 512, "status": "disabled"}, &updated); code != http.StatusOK {
+	if code := openAdmin.do("POST", "/api/open/mailboxes/"+mailbox.ID, map[string]any{"displayName": "Renamed API User", "status": "disabled"}, &updated); code != http.StatusOK {
 		t.Fatalf("update open api mailbox code=%d mailbox=%+v", code, updated)
 	}
-	if updated.DisplayName != "Renamed API User" || updated.QuotaMB != 512 || updated.Status != "disabled" {
+	if updated.DisplayName != "Renamed API User" || updated.QuotaMB != 0 || updated.Status != "disabled" {
 		t.Fatalf("updated mailbox=%+v", updated)
 	}
 	var ok map[string]any
@@ -2968,6 +2969,11 @@ func TestSendQueueAPIPermissionIsolation(t *testing.T) {
 	if code := admin.do("POST", "/api/auth/login", map[string]string{"email": "admin@lanqin.local", "password": "ChangeMe123!"}, &login); code != http.StatusOK {
 		t.Fatalf("admin login code=%d", code)
 	}
+	limits := defaultPermissionLimits()
+	limits.TotalStorageMB = 2
+	if _, err := a.db.Exec(`UPDATE permission_groups SET limits_json=? WHERE id=?`, encodePermissionLimits(limits), PermissionGroupRegular); err != nil {
+		t.Fatal(err)
+	}
 	domainID := mustDefaultDomainID(t, a)
 	aliceMB := createTestMailbox(t, admin, domainID, "queue-alice", "Queue Alice", "Password123!", nil)
 	bobMB := createTestMailbox(t, admin, domainID, "queue-bob", "Queue Bob", "Password123!", nil)
@@ -3164,6 +3170,7 @@ func TestSendQueueAPIFiltersStableCursorAndMessageDetailLink(t *testing.T) {
 
 func TestSendQueueAPIRetryAndCancel(t *testing.T) {
 	a := newTestApp(t)
+	stopTestWorkers(a)
 	host, port, received := startCapturingSMTP(t, 1)
 	a.cfg.SMTPHost = host
 	a.cfg.SMTPPort = port
@@ -3419,6 +3426,7 @@ func TestSubmissionAuthRequiresMailboxPasswordAndSendPermission(t *testing.T) {
 
 func TestSubmissionSendsRelayAndStoresSentCopy(t *testing.T) {
 	a := newTestApp(t)
+	stopTestWorkers(a)
 	host, port, received := startCapturingSMTP(t, 2)
 	a.cfg.SMTPHost = host
 	a.cfg.SMTPPort = port
@@ -3517,6 +3525,7 @@ func TestSerializeMessageUsesStableHeaderOrder(t *testing.T) {
 
 func TestSubmissionRelayFailureKeepsSentCopyAndRetries(t *testing.T) {
 	a := newTestApp(t)
+	stopTestWorkers(a)
 	a.cfg.SMTPHost = "127.0.0.1"
 	a.cfg.SMTPPort = "1"
 	user, mb, err := a.authenticateSubmission(context.Background(), "admin@lanqin.local", "ChangeMe123!")
@@ -3623,6 +3632,7 @@ func TestInsertSentMessageOnceFailsWhenDedupeKeyHasNoMessage(t *testing.T) {
 
 func TestSubmissionRequeuesTerminalFailedDuplicateMessageID(t *testing.T) {
 	a := newTestApp(t)
+	stopTestWorkers(a)
 	a.cfg.SMTPHost = "127.0.0.1"
 	a.cfg.SMTPPort = "1"
 	user, mb, err := a.authenticateSubmission(context.Background(), "admin@lanqin.local", "ChangeMe123!")
@@ -3663,6 +3673,7 @@ func TestSubmissionRequeuesTerminalFailedDuplicateMessageID(t *testing.T) {
 
 func TestSubmissionRequeuesDeliveredDuplicateMessageID(t *testing.T) {
 	a := newTestApp(t)
+	stopTestWorkers(a)
 	host, port, received := startCapturingSMTP(t, 2)
 	a.cfg.SMTPHost = host
 	a.cfg.SMTPPort = port
@@ -3705,6 +3716,7 @@ func TestSubmissionRequeuesDeliveredDuplicateMessageID(t *testing.T) {
 
 func TestSubmissionRequeuesCanceledDuplicateMessageID(t *testing.T) {
 	a := newTestApp(t)
+	stopTestWorkers(a)
 	host, port, received := startCapturingSMTP(t, 1)
 	a.cfg.SMTPHost = host
 	a.cfg.SMTPPort = port
@@ -3911,6 +3923,7 @@ func TestSubmissionTLSConfigReloadsCertificateFiles(t *testing.T) {
 
 func TestSubmissionServersAcceptStartTLSAndImplicitTLS(t *testing.T) {
 	a := newTestApp(t)
+	stopTestWorkers(a)
 	host, port, received := startCapturingSMTP(t, 2)
 	a.cfg.SMTPHost = host
 	a.cfg.SMTPPort = port
@@ -4440,7 +4453,6 @@ func TestFixedRolesProtectAdminRoutesAndDefaultAdmin(t *testing.T) {
 		"localPart":   "blocked-create",
 		"displayName": "Blocked Create",
 		"password":    "Password123!",
-		"quotaMb":     1024,
 		"role":        "user",
 	}, &errBody); code != http.StatusForbidden {
 		t.Fatalf("mailbox viewer should not create mailboxes code=%d body=%v", code, errBody)
@@ -5552,15 +5564,16 @@ func TestMaildirSyncDeletesMissingMessage(t *testing.T) {
 	}
 }
 
-func TestMailboxQuotaRejectsNewMessage(t *testing.T) {
-	a := newTestApp(t)
+func TestUserTotalQuotaRejectsNewMessage(t *testing.T) {
+	a, admin, client, created, domain := setupQuotaTest(t)
 	ctx := context.Background()
-	user, mb := defaultAdminUserAndMailbox(t, a)
-	clearMailboxMessagesForTest(t, a, mb.ID)
-	if _, err := a.db.ExecContext(ctx, `UPDATE mailboxes SET quota_mb=1 WHERE id=?`, mb.ID); err != nil {
+	mb := createTestMailbox(t, admin, domain.ID, "total-overflow", "Synthetic", "Password123!", map[string]any{"userId": created.ID})
+	setTestUserTotalStorageMB(t, a, created.ID, 1)
+	user, err := a.userByID(ctx, created.ID)
+	if err != nil {
 		t.Fatal(err)
 	}
-	_, err := a.sendMailNow(ctx, user, mb, mailComposeInput{
+	_, err = a.sendMailNow(ctx, user, &mb, mailComposeInput{
 		MailboxID: mb.ID,
 		To:        []string{"person@example.test"},
 		Subject:   "quota overflow",
@@ -5570,13 +5583,6 @@ func TestMailboxQuotaRejectsNewMessage(t *testing.T) {
 		t.Fatalf("sendMailNow error=%v, want quota exceeded", err)
 	}
 
-	ts := httptest.NewServer(a.Router())
-	defer ts.Close()
-	client := &testClient{t: t, server: ts}
-	var login map[string]any
-	if code := client.do("POST", "/api/auth/login", map[string]string{"email": "admin@lanqin.local", "password": "ChangeMe123!"}, &login); code != http.StatusOK {
-		t.Fatalf("login code=%d", code)
-	}
 	var errBody map[string]any
 	if code := client.do("POST", "/api/mail/send", map[string]any{
 		"mailboxId": mb.ID,
@@ -5598,9 +5604,14 @@ func TestMailStatsQuotaAndCleanupIsolation(t *testing.T) {
 	if code := admin.do("POST", "/api/auth/login", map[string]string{"email": "admin@lanqin.local", "password": "ChangeMe123!"}, &login); code != http.StatusOK {
 		t.Fatalf("login code=%d", code)
 	}
+	limits := defaultPermissionLimits()
+	limits.TotalStorageMB = 2
+	if _, err := a.db.Exec(`UPDATE permission_groups SET limits_json=? WHERE id=?`, encodePermissionLimits(limits), PermissionGroupRegular); err != nil {
+		t.Fatal(err)
+	}
 	domainID := mustDefaultDomainID(t, a)
-	aliceMB := createTestMailbox(t, admin, domainID, "quota-alice", "Quota Alice", "Password123!", map[string]any{"quotaMb": 2})
-	bobMB := createTestMailbox(t, admin, domainID, "quota-bob", "Quota Bob", "Password123!", map[string]any{"quotaMb": 2})
+	aliceMB := createTestMailbox(t, admin, domainID, "quota-alice", "Quota Alice", "Password123!", nil)
+	bobMB := createTestMailbox(t, admin, domainID, "quota-bob", "Quota Bob", "Password123!", nil)
 	aliceUser, _, err := a.userByEmail(ctx, aliceMB.Address)
 	if err != nil {
 		t.Fatal(err)
@@ -5633,7 +5644,7 @@ func TestMailStatsQuotaAndCleanupIsolation(t *testing.T) {
 	if code := alice.do("GET", "/api/me/stats?mailboxId="+aliceMB.ID, nil, &stats); code != http.StatusOK {
 		t.Fatalf("stats code=%d stats=%+v", code, stats)
 	}
-	if stats.QuotaBytes != int64(aliceMB.QuotaMB)*1024*1024 || stats.AttachmentBytes == 0 || stats.QuotaUsedPct <= 0 {
+	if stats.TotalStorageBytes != 2*1024*1024 || stats.AttachmentBytes == 0 || stats.TotalStorageUsedBytes <= 0 {
 		t.Fatalf("stats quota/attachment not populated: %+v", stats)
 	}
 	var cleanup struct {

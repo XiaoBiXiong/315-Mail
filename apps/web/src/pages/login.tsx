@@ -30,7 +30,7 @@ export function LoginPage() {
       challengeToken
         ? api.login({ challengeToken, twoFactorCode: String(form.get("twoFactorCode") || "") })
         : api.login({
-            email: String(form.get("email") || ""),
+            username: String(form.get("username") || ""),
             password: String(form.get("password") || ""),
             turnstileToken,
           }),
@@ -88,7 +88,7 @@ export function LoginPage() {
             <LanguageSelector />
           </div>
           <h1 className="text-3xl font-semibold tracking-tight">
-            {publicSettings.data?.siteTitle || "LanQin Email"}
+            {publicSettings.data?.siteTitle || "315Mail"}
           </h1>
         </div>
         <div className="rounded-lg border bg-background p-6 shadow-sm sm:p-7">
@@ -118,13 +118,13 @@ export function LoginPage() {
             {!challengeToken && !linuxDoTwoFactorRequired ? (
               <>
                 <div className="space-y-2">
-                  <Label htmlFor="email" className="text-sm font-medium">
-                    {uiText("邮箱")}
+                  <Label htmlFor="username" className="text-sm font-medium">
+                    {uiText("用户名")}
                   </Label>
                   <Input
-                    id="email"
-                    name="email"
-                    type="email"
+                    id="username"
+                    name="username"
+                    type="text"
                     autoComplete="username"
                     required
                     className="h-11 text-base"

@@ -80,6 +80,14 @@ func (a *App) handleListUsers(w http.ResponseWriter, r *http.Request) {
 		respondError(w, http.StatusInternalServerError, "failed to list users")
 		return
 	}
+	mailboxUsers := make([]*AdminUser, len(items))
+	for i := range items {
+		mailboxUsers[i] = &items[i]
+	}
+	if err := a.attachAdminMailboxDetails(r.Context(), mailboxUsers); err != nil {
+		respondError(w, http.StatusInternalServerError, "failed to load user mailboxes")
+		return
+	}
 	for i := range items {
 		if err := a.attachUserAuthorization(r.Context(), &items[i].User); err != nil {
 			respondError(w, http.StatusInternalServerError, "failed to load user permissions")
@@ -91,6 +99,7 @@ func (a *App) handleListUsers(w http.ResponseWriter, r *http.Request) {
 
 func (a *App) handleCreateUser(w http.ResponseWriter, r *http.Request) {
 	var req struct {
+		Username           string   `json:"username"`
 		Email              string   `json:"email"`
 		DisplayName        string   `json:"displayName"`
 		Role               string   `json:"role"`
@@ -103,8 +112,20 @@ func (a *App) handleCreateUser(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	actor := currentUser(r)
+	username := ""
+	if strings.TrimSpace(req.Username) != "" {
+		var err error
+		username, err = normalizeUsername(req.Username)
+		if err != nil {
+			badRequest(w, err)
+			return
+		}
+	}
 	email := normalizeEmail(req.Email)
-	if email == "" || !strings.Contains(email, "@") {
+	if username != "" {
+		email = username
+	}
+	if email == "" || (username == "" && !strings.Contains(email, "@")) {
 		badRequest(w, errors.New("invalid email"))
 		return
 	}
@@ -145,6 +166,16 @@ func (a *App) handleCreateUser(w http.ResponseWriter, r *http.Request) {
 		VALUES(?,?,?,?,?,?,?,?)`, id, email, displayName, role, string(passwordHash), boolInt(req.Disabled), now, now); err != nil {
 		badRequest(w, err)
 		return
+	}
+	if username != "" {
+		if err = createAccountIdentityTx(r.Context(), tx, id, username); err != nil {
+			if isUniqueViolation(err) {
+				respondError(w, 409, "用户名已被使用")
+			} else {
+				respondError(w, 500, "failed to create identity")
+			}
+			return
+		}
 	}
 	permissionGroupIDs := req.PermissionGroupIDs
 	if role == "admin" {
@@ -495,8 +526,8 @@ func (a *App) handleDeleteDomain(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *App) handleListMailboxes(w http.ResponseWriter, r *http.Request) {
-	rows, err := a.db.QueryContext(r.Context(), `SELECT mb.id,mb.user_id,u.email,mb.domain_id,mb.local_part,mb.address,mb.display_name,mb.quota_mb,mb.status,mb.created_at
-		FROM mailboxes mb JOIN users u ON u.id=mb.user_id ORDER BY mb.address`)
+	rows, err := a.db.QueryContext(r.Context(), `SELECT mb.id,mb.user_id,u.email,COALESCE(ai.username,''),mb.domain_id,mb.local_part,mb.address,mb.display_name,mb.quota_mb,mb.status,mb.created_at
+		FROM mailboxes mb JOIN users u ON u.id=mb.user_id LEFT JOIN account_identities ai ON ai.user_id=u.id ORDER BY mb.address`)
 	if err != nil {
 		respondError(w, http.StatusInternalServerError, "failed to list mailboxes")
 		return
@@ -506,24 +537,28 @@ func (a *App) handleListMailboxes(w http.ResponseWriter, r *http.Request) {
 	for rows.Next() {
 		var m Mailbox
 		var created string
-		if err := rows.Scan(&m.ID, &m.UserID, &m.UserEmail, &m.DomainID, &m.LocalPart, &m.Address, &m.DisplayName, &m.QuotaMB, &m.Status, &created); err != nil {
+		if err := rows.Scan(&m.ID, &m.UserID, &m.UserEmail, &m.UserUsername, &m.DomainID, &m.LocalPart, &m.Address, &m.DisplayName, &m.QuotaMB, &m.Status, &created); err != nil {
 			respondError(w, http.StatusInternalServerError, "failed to scan mailboxes")
 			return
 		}
 		m.CreatedAt = parseTime(created)
 		items = append(items, m)
 	}
+	if err := rows.Err(); err != nil {
+		respondError(w, http.StatusInternalServerError, "failed to list mailboxes")
+		return
+	}
 	respondJSON(w, http.StatusOK, map[string]any{"items": items})
 }
 
 func (a *App) handleCreateMailbox(w http.ResponseWriter, r *http.Request) {
 	var req struct {
-		DomainID    string `json:"domainId"`
-		LocalPart   string `json:"localPart"`
-		DisplayName string `json:"displayName"`
+		LegacyQuotaMB any    `json:"quotaMb"`
+		DomainID      string `json:"domainId"`
+		LocalPart     string `json:"localPart"`
+		DisplayName   string `json:"displayName"`
 		// Retained for older clients; credentials and role always come from userId.
 		Password   string `json:"password"`
-		QuotaMB    int    `json:"quotaMb"`
 		Role       string `json:"role"`
 		OwnerEmail string `json:"ownerEmail"`
 		UserID     string `json:"userId"`
@@ -580,7 +615,7 @@ func (a *App) handleCreateMailbox(w http.ResponseWriter, r *http.Request) {
 	// Administrators may deliberately exceed a user's mailbox quota, so no limit
 	// is enforced here. The creation is still counted against the user's total.
 	// Existing owners keep their password and role; new mailboxes inherit the hash.
-	mailboxID, err := a.createMailboxWithPasswordHashTx(r.Context(), tx, userID, req.DomainID, local, displayName, passwordHash, req.QuotaMB, "active", nil)
+	mailboxID, err := a.createMailboxWithPasswordHashTx(r.Context(), tx, userID, req.DomainID, local, displayName, passwordHash, 0, "active", nil)
 	if err != nil {
 		badRequest(w, err)
 		return
@@ -598,12 +633,14 @@ func (a *App) handleCreateMailbox(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *App) handleUpdateMailbox(w http.ResponseWriter, r *http.Request) {
+	a.maildirSyncMu.Lock()
+	defer a.maildirSyncMu.Unlock()
 	id := chi.URLParam(r, "id")
 	var req struct {
-		DisplayName string `json:"displayName"`
-		QuotaMB     int    `json:"quotaMb"`
-		Status      string `json:"status"`
-		UserID      string `json:"userId"`
+		LegacyQuotaMB any    `json:"quotaMb"`
+		DisplayName   string `json:"displayName"`
+		Status        string `json:"status"`
+		UserID        string `json:"userId"`
 	}
 	if err := decodeJSON(r, &req); err != nil {
 		badRequest(w, err)
@@ -613,9 +650,6 @@ func (a *App) handleUpdateMailbox(w http.ResponseWriter, r *http.Request) {
 	if displayName == "" {
 		badRequest(w, errors.New("displayName is required"))
 		return
-	}
-	if req.QuotaMB <= 0 {
-		req.QuotaMB = 1024
 	}
 	status := strings.TrimSpace(req.Status)
 	if status == "" {
@@ -648,23 +682,125 @@ func (a *App) handleUpdateMailbox(w http.ResponseWriter, r *http.Request) {
 		respondError(w, 404, "mailbox not found")
 		return
 	}
+	if existingMailbox.Status == "released" {
+		respondError(w, http.StatusConflict, "released mailbox must be restored by its owner")
+		return
+	}
 	if status != "active" || userID != existingMailbox.UserID {
 		if err := a.collectionTargetInUse(r.Context(), "mailbox", id); err != nil {
 			respondCollectionGuardError(w, err)
 			return
 		}
 	}
-	res, err := a.db.ExecContext(r.Context(), `UPDATE mailboxes SET user_id=?,display_name=?,quota_mb=?,status=?,updated_at=? WHERE id=?`,
-		userID, displayName, req.QuotaMB, status, a.now().UTC().Format(time.RFC3339Nano), id)
+	target, err := a.userByID(r.Context(), userID)
+	if err != nil {
+		respondError(w, 500, "failed to load owner user")
+		return
+	}
+	tx, err := a.db.BeginTx(r.Context(), nil)
+	if err != nil {
+		respondError(w, 500, "failed to start transaction")
+		return
+	}
+	defer tx.Rollback()
+	if err = a.lockUserQuotaRowTx(r.Context(), tx, userID); err != nil {
+		respondError(w, 500, "failed to check owner quota")
+		return
+	}
+	var passwordHash string
+	if err = tx.QueryRowContext(r.Context(), `SELECT password_hash,disabled FROM users WHERE id=?`, userID).Scan(&passwordHash, &disabled); err != nil || intBool(disabled) {
+		respondError(w, http.StatusConflict, "owner user is disabled")
+		return
+	}
+	stamp := a.now().UTC().Format(time.RFC3339Nano)
+	transferring := userID != existingMailbox.UserID
+	if transferring {
+		var bindings int
+		if err = tx.QueryRowContext(r.Context(), `SELECT COUNT(*) FROM external_imap_accounts WHERE mailbox_id=?`, id).Scan(&bindings); err != nil {
+			respondError(w, 500, "failed to check external accounts")
+			return
+		}
+		if bindings > 0 {
+			respondError(w, http.StatusConflict, "请先移除或迁移此邮箱关联的外部账号")
+			return
+		}
+		for _, query := range []string{
+			`SELECT COUNT(*) FROM send_queue WHERE mailbox_id=? AND status IN ('queued','sending','retry')`,
+			`SELECT COUNT(*) FROM scheduled_sends WHERE mailbox_id=? AND status='sending'`,
+			`SELECT COUNT(*) FROM local_delivery_jobs WHERE target_mailbox_id=? AND status IN ('queued','sending')`,
+		} {
+			var count int
+			if err = tx.QueryRowContext(r.Context(), query, id).Scan(&count); err != nil {
+				respondError(w, 500, "failed to check mailbox dependencies")
+				return
+			}
+			if count > 0 {
+				respondError(w, http.StatusConflict, "请先处理此邮箱的发送队列")
+				return
+			}
+		}
+		if limit := effectiveMailboxLimit(target); limit > 0 {
+			var count int
+			if err = tx.QueryRowContext(r.Context(), `SELECT COUNT(*) FROM mailboxes WHERE user_id=?`, userID).Scan(&count); err != nil {
+				respondError(w, 500, "failed to check mailbox quota")
+				return
+			}
+			if count >= limit {
+				respondError(w, http.StatusConflict, "接收方邮箱数量已达上限")
+				return
+			}
+		}
+		var movedBytes int64
+		if err = tx.QueryRowContext(r.Context(), `SELECT COALESCE(SUM(size_bytes),0) FROM messages WHERE mailbox_id=?`, id).Scan(&movedBytes); err != nil {
+			respondError(w, 500, "failed to check storage quota")
+			return
+		}
+		if err = a.ensureUserStorageAvailable(r.Context(), tx, userID, movedBytes); err != nil {
+			if errors.Is(err, errMailboxQuotaExceeded) {
+				respondError(w, http.StatusInsufficientStorage, "mailbox quota exceeded")
+			} else {
+				respondError(w, 500, "failed to check storage quota")
+			}
+			return
+		}
+		for _, operation := range []struct {
+			query string
+			args  []any
+		}{
+			{`UPDATE scheduled_sends SET status='cancelled',updated_at=? WHERE mailbox_id=? AND status='pending'`, []any{stamp, id}},
+			{`DELETE FROM mailbox_management WHERE mailbox_id=?`, []any{id}},
+			{`UPDATE mailbox_shares SET revoked_at=?,version=version+1,updated_at=? WHERE mailbox_id=? AND revoked_at IS NULL`, []any{stamp, stamp, id}},
+			{`UPDATE mailbox_push_requests SET status='cancelled',resolved_at=?,resolved_by=?,updated_at=?,version=version+1 WHERE mailbox_id=? AND status='pending'`, []any{stamp, currentUser(r).ID, stamp, id}},
+			{`UPDATE mailboxes SET password_hash=? WHERE id=?`, []any{passwordHash, id}},
+		} {
+			if _, err = tx.ExecContext(r.Context(), operation.query, operation.args...); err != nil {
+				respondError(w, 500, "failed to reset transferred mailbox access")
+				return
+			}
+		}
+	}
+	if transferring || status != "active" {
+		if err = revokeLegacyMailboxLogin(r.Context(), tx, existingMailbox.Address); err != nil {
+			respondError(w, 500, "failed to revoke legacy login")
+			return
+		}
+	}
+	res, err := tx.ExecContext(r.Context(), `UPDATE mailboxes SET user_id=?,display_name=?,quota_mb=0,status=?,updated_at=? WHERE id=? AND user_id=? AND status<>'released'`,
+		userID, displayName, status, stamp, id, existingMailbox.UserID)
 	if err != nil {
 		respondError(w, http.StatusInternalServerError, "failed to update mailbox")
 		return
 	}
-	affected, _ := res.RowsAffected()
-	if affected == 0 {
-		respondError(w, http.StatusNotFound, "mailbox not found")
+	affected, err := res.RowsAffected()
+	if err != nil || affected == 0 {
+		respondError(w, http.StatusConflict, "mailbox changed; reload and retry")
 		return
 	}
+	if err = tx.Commit(); err != nil {
+		respondError(w, 500, "failed to update mailbox")
+		return
+	}
+	a.maildirDirs = nil
 	m, err := a.mailboxByID(r.Context(), id)
 	if err != nil {
 		respondError(w, http.StatusInternalServerError, "failed to load mailbox")
@@ -679,22 +815,14 @@ func (a *App) handleDeleteMailbox(w http.ResponseWriter, r *http.Request) {
 		respondCollectionGuardError(w, err)
 		return
 	}
-	current := currentUser(r)
-	var owner string
-	if err := a.db.QueryRowContext(r.Context(), `SELECT user_id FROM mailboxes WHERE id=?`, id).Scan(&owner); err != nil {
-		respondError(w, http.StatusNotFound, "mailbox not found")
+	var address string
+	if err := a.db.QueryRowContext(r.Context(), `SELECT address FROM mailboxes WHERE id=?`, id).Scan(&address); err != nil {
+		respondError(w, 404, "mailbox not found")
 		return
 	}
-	var count int
-	if current != nil && owner == current.ID {
-		if err := a.db.QueryRowContext(r.Context(), `SELECT COUNT(*) FROM mailboxes WHERE user_id=?`, owner).Scan(&count); err != nil {
-			respondError(w, http.StatusInternalServerError, "failed to check mailbox")
-			return
-		}
-		if count <= 1 {
-			badRequest(w, errors.New("cannot delete your last mailbox"))
-			return
-		}
+	if _, err := a.db.ExecContext(r.Context(), `UPDATE account_identities SET legacy_enabled=0 WHERE user_id IN (SELECT id FROM users WHERE email=?)`, address); err != nil {
+		respondError(w, 500, "failed to revoke legacy login")
+		return
 	}
 	rows, err := a.db.QueryContext(r.Context(), `SELECT id FROM messages WHERE mailbox_id=?`, id)
 	if err != nil {
@@ -710,7 +838,10 @@ func (a *App) handleDeleteMailbox(w http.ResponseWriter, r *http.Request) {
 	}
 	rows.Close()
 	for _, messageID := range messageIDs {
-		a.deleteMessage(r.Context(), messageID)
+		if err := a.deleteMessage(r.Context(), messageID); err != nil {
+			respondError(w, http.StatusInternalServerError, "failed to delete mailbox messages")
+			return
+		}
 	}
 	res, err := a.db.ExecContext(r.Context(), `DELETE FROM mailboxes WHERE id=?`, id)
 	if err != nil {
@@ -1108,6 +1239,9 @@ func (a *App) adminUserByID(ctx context.Context, id string) (*AdminUser, error) 
 	item.TwoFactorEnabled = intBool(twoFactorEnabled)
 	item.CreatedAt = parseTime(created)
 	item.Mailboxes = splitCSV(mailboxCSV)
+	if err := a.attachAdminMailboxDetails(ctx, []*AdminUser{&item}); err != nil {
+		return nil, err
+	}
 	if err := a.attachUserAuthorization(ctx, &item.User); err != nil {
 		return nil, err
 	}
@@ -1157,11 +1291,11 @@ func splitCSV(s string) []string {
 }
 
 func (a *App) mailboxByID(ctx context.Context, id string) (*Mailbox, error) {
-	row := a.db.QueryRowContext(ctx, `SELECT mb.id,mb.user_id,u.email,mb.domain_id,mb.local_part,mb.address,mb.display_name,mb.quota_mb,mb.status,mb.created_at
-		FROM mailboxes mb JOIN users u ON u.id=mb.user_id WHERE mb.id=?`, id)
+	row := a.db.QueryRowContext(ctx, `SELECT mb.id,mb.user_id,u.email,COALESCE(ai.username,''),mb.domain_id,mb.local_part,mb.address,mb.display_name,mb.quota_mb,mb.status,mb.created_at
+		FROM mailboxes mb JOIN users u ON u.id=mb.user_id LEFT JOIN account_identities ai ON ai.user_id=u.id WHERE mb.id=?`, id)
 	var m Mailbox
 	var created string
-	if err := row.Scan(&m.ID, &m.UserID, &m.UserEmail, &m.DomainID, &m.LocalPart, &m.Address, &m.DisplayName, &m.QuotaMB, &m.Status, &created); err != nil {
+	if err := row.Scan(&m.ID, &m.UserID, &m.UserEmail, &m.UserUsername, &m.DomainID, &m.LocalPart, &m.Address, &m.DisplayName, &m.QuotaMB, &m.Status, &created); err != nil {
 		return nil, err
 	}
 	m.CreatedAt = parseTime(created)

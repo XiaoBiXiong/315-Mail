@@ -11,6 +11,8 @@ func postgresFreshSchema() []string {
 			id VARCHAR(64) PRIMARY KEY,
 			email VARCHAR(320) NOT NULL UNIQUE,
 			display_name VARCHAR(255) NOT NULL,
+			folder_order_json TEXT,
+            profile_order_json TEXT,
 			role VARCHAR(16) NOT NULL CHECK(role IN ('admin','user')),
 			password_hash VARCHAR(255) NOT NULL,
 			two_factor_secret TEXT NOT NULL DEFAULT '',
@@ -170,7 +172,7 @@ func postgresFreshSchema() []string {
 			address VARCHAR(320) NOT NULL UNIQUE,
 			display_name VARCHAR(255) NOT NULL,
 			password_hash VARCHAR(255) NOT NULL,
-			quota_mb BIGINT NOT NULL DEFAULT 1024,
+			quota_mb BIGINT NOT NULL DEFAULT 0,
 			status VARCHAR(32) NOT NULL DEFAULT 'active',
 			created_at VARCHAR(35) NOT NULL,
 			updated_at VARCHAR(35) NOT NULL,
@@ -313,6 +315,7 @@ func postgresFreshSchema() []string {
 			updated_at VARCHAR(35) NOT NULL
 		)`,
 		`CREATE INDEX idx_messages_mailbox_folder_received_id ON messages(mailbox_id,folder_id,received_at DESC,id DESC)`,
+		`CREATE INDEX idx_messages_mailbox_thread ON messages(mailbox_id,thread_id)`,
 		`CREATE INDEX idx_messages_received_id ON messages(received_at DESC,id DESC)`,
 		`CREATE INDEX idx_messages_mailbox_received_id ON messages(mailbox_id,received_at DESC,id DESC)`,
 		`CREATE INDEX idx_messages_folder_read ON messages(folder_id,is_read)`,
@@ -601,5 +604,5 @@ func postgresFreshSchema() []string {
 			PRIMARY KEY(message_id,label_id)
 		)`,
 		`CREATE INDEX idx_message_labels_label ON message_labels(label_id,message_id)`,
-	}, domainCollectionSchema()...)
+	}, append(append(domainCollectionSchema(), mailboxManagementSchema()...), accountIdentityTable())...)
 }

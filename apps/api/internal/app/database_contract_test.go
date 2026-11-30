@@ -42,7 +42,12 @@ func TestExternalDatabaseContract(t *testing.T) {
 			if a.messageSearchFTS {
 				t.Fatal("external database must use the portable search fallback")
 			}
+			t.Run("thread index upgrade", func(t *testing.T) { assertThreadIndexUpgrade(t, a.db, tt.driver) })
 			assertExternalDatabaseContract(t, a)
+			t.Run("attachment transactions and deletion", func(t *testing.T) { assertAuditPersistenceContract(t, a) })
+			t.Run("transfer confirmation recall and deadline", func(t *testing.T) { assertTransferRecallContract(t, a) })
+			t.Run("independent account identities", func(t *testing.T) { assertAccountIdentityContract(t, a) })
+			t.Run("mailbox self service lifecycle", func(t *testing.T) { assertMailboxManagementLifecycle(t, a) })
 			t.Run("encrypted backup destinations", func(t *testing.T) {
 				assertBackupDestinationDatabaseContract(t, a)
 			})
@@ -78,6 +83,7 @@ func TestExternalDatabaseContract(t *testing.T) {
 					assertPostgresConcurrentMailboxQuota(t, a, false, false)
 				})
 			})
+			t.Run("bounded expired mailbox cleanup", func(t *testing.T) { assertMailboxRetentionBatchContract(t, a) })
 			if err := a.Close(); err != nil {
 				t.Fatalf("close first app: %v", err)
 			}
@@ -293,6 +299,8 @@ func prepareExternalSchemaV8Upgrade(t *testing.T, cfg Config) {
 		}
 	}
 	statements := []string{
+		"DROP TABLE account_identities",
+		"DROP TABLE mailbox_management",
 		"DROP TABLE mailbox_push_requests",
 		"DROP TABLE domain_collections",
 		"DROP TABLE domain_collection_audit",
@@ -302,6 +310,8 @@ func prepareExternalSchemaV8Upgrade(t *testing.T, cfg Config) {
 		"DROP INDEX idx_sessions_user" + indexSuffix,
 		"DROP INDEX idx_sessions_expires" + indexSuffix,
 		"ALTER TABLE users DROP COLUMN two_factor_last_counter",
+		"ALTER TABLE users DROP COLUMN folder_order_json",
+		"ALTER TABLE users DROP COLUMN profile_order_json",
 		"ALTER TABLE smtp_send_events DROP COLUMN recipients",
 		"DELETE FROM schema_migrations WHERE version>=9",
 	}
@@ -313,6 +323,18 @@ func prepareExternalSchemaV8Upgrade(t *testing.T, cfg Config) {
 }
 
 func assertExternalMailboxPushContract(t *testing.T, a *App) {
+	var adminID string
+	if err := a.db.QueryRowContext(t.Context(), "SELECT id FROM users WHERE email=?", a.cfg.AdminEmail).Scan(&adminID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := a.db.ExecContext(t.Context(), "UPDATE users SET profile_order_json=? WHERE id=?", `["stats","profile"]`, adminID); err != nil {
+		t.Fatal(err)
+	}
+	var order string
+	if err := a.db.QueryRowContext(t.Context(), "SELECT profile_order_json FROM users WHERE id=?", adminID).Scan(&order); err != nil || order != `["stats","profile"]` {
+		t.Fatalf("profile order persistence: %s %v", order, err)
+	}
+
 	t.Helper()
 	ctx := t.Context()
 	now := a.now().UTC().Format(time.RFC3339Nano)
@@ -339,6 +361,26 @@ func assertExternalMailboxPushContract(t *testing.T, a *App) {
 			first := newID("push")
 			if err := insert(first, "pending"); err != nil {
 				t.Fatalf("insert mailbox push: %v", err)
+			}
+			var keep int
+			var cooldown string
+			if err := a.db.QueryRowContext(ctx, "SELECT keep_messages,cooldown_until FROM mailbox_push_requests WHERE id=?", first).Scan(&keep, &cooldown); err != nil || keep != 1 || cooldown != "" {
+				t.Fatalf("legacy transfer defaults %d %q %v", keep, cooldown, err)
+			}
+			if _, err := a.db.ExecContext(ctx, "UPDATE mailbox_push_requests SET keep_messages=0,cooldown_until=?,transfer_note=? WHERE id=?", now, "contract note", first); err != nil {
+				t.Fatal(err)
+			}
+			var note string
+			if err := a.db.QueryRowContext(ctx, "SELECT keep_messages,cooldown_until,transfer_note FROM mailbox_push_requests WHERE id=?", first).Scan(&keep, &cooldown, &note); err != nil || keep != 0 || cooldown != now || note != "contract note" {
+				t.Fatalf("configured transfer persisted incorrectly: %v", err)
+			}
+			if _, err := a.db.ExecContext(ctx, "UPDATE mailbox_push_requests SET accepted_at=?,cooldown_minutes=1 WHERE id=?", now, first); err != nil {
+				t.Fatal(err)
+			}
+			var accepted string
+			var minutes int
+			if err := a.db.QueryRowContext(ctx, "SELECT accepted_at,cooldown_minutes FROM mailbox_push_requests WHERE id=?", first).Scan(&accepted, &minutes); err != nil || accepted != now || minutes != 1 {
+				t.Fatal("recall persistence", err)
 			}
 			if err := insert(newID("push"), "pending"); !isUniqueViolation(err) {
 				t.Fatalf("second pending push: %v, want unique violation", err)

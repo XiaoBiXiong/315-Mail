@@ -212,7 +212,7 @@ func TestMailboxQuotaCountsDisabledAndReassignedMailboxes(t *testing.T) {
 	first := createTestMailbox(t, admin, domain.ID, "disabled", "Synthetic", "Password123!", map[string]any{"userId": created.ID})
 	var updated Mailbox
 	if code := admin.do("POST", "/api/admin/mailboxes/"+first.ID, map[string]any{
-		"userId": created.ID, "displayName": first.DisplayName, "quotaMb": first.QuotaMB, "status": "disabled",
+		"userId": created.ID, "displayName": first.DisplayName, "status": "disabled",
 	}, &updated); code != http.StatusOK {
 		t.Fatalf("disable mailbox code=%d", code)
 	}
@@ -227,7 +227,7 @@ func TestMailboxQuotaCountsDisabledAndReassignedMailboxes(t *testing.T) {
 		t.Fatalf("create recipient code=%d", code)
 	}
 	if code := admin.do("POST", "/api/admin/mailboxes/"+first.ID, map[string]any{
-		"userId": recipient.ID, "displayName": first.DisplayName, "quotaMb": first.QuotaMB, "status": "active",
+		"userId": recipient.ID, "displayName": first.DisplayName, "status": "active",
 	}, &updated); code != http.StatusOK {
 		t.Fatalf("reassign mailbox code=%d", code)
 	}
@@ -295,7 +295,7 @@ func TestMailboxQuotaAdminBypassStillCounts(t *testing.T) {
 	var mailbox Mailbox
 	if code := admin.do("POST", "/api/admin/mailboxes", map[string]any{
 		"domainId": domain.ID, "localPart": "byadmin", "userId": created.ID,
-		"displayName": "By Admin", "password": "Password123!", "quotaMb": 1024,
+		"displayName": "By Admin", "password": "Password123!",
 	}, &mailbox); code != http.StatusCreated {
 		t.Fatalf("admin create code=%d mailbox=%+v", code, mailbox)
 	}

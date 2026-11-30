@@ -184,6 +184,13 @@ func (a *App) syncMaildirOnceDetailed(ctx context.Context) (maildirSyncCounts, e
 		if err != nil && !errors.Is(err, os.ErrNotExist) {
 			return counts, err
 		}
+		blocked := false
+		if !target.Mailbox.Unregistered {
+			blocked, err = a.mailboxRecipientBlocked(ctx, target.Mailbox.Address)
+			if err != nil {
+				return counts, err
+			}
+		}
 		for _, entry := range entries {
 			if entry.IsDir() || strings.HasPrefix(entry.Name(), ".") {
 				continue
@@ -218,6 +225,9 @@ func (a *App) syncMaildirOnceDetailed(ctx context.Context) (maildirSyncCounts, e
 				continue
 			}
 			if handled {
+				continue
+			}
+			if blocked {
 				continue
 			}
 			ok, err := a.syncMaildirFile(ctx, target.Mailbox, target.Folder, path)
@@ -437,7 +447,7 @@ func (a *App) syncUnregisteredMaildirDetailed(ctx context.Context, mb maildirMai
 }
 
 func (a *App) syncUnregisteredMaildirFile(ctx context.Context, mb maildirMailbox, path string) (bool, error) {
-	raw, err := os.ReadFile(path)
+	raw, err := readMaildirRaw(path)
 	if err != nil {
 		return false, err
 	}
@@ -459,8 +469,8 @@ func (a *App) syncUnregisteredMaildirFile(ctx context.Context, mb maildirMailbox
 	if msg.MessageID == "" {
 		msg.MessageID = fmt.Sprintf("<%s@lanqin.local>", newID("msg"))
 	}
-	if msg.ReceivedAt.IsZero() {
-		msg.ReceivedAt = a.now().UTC()
+	if info, err := os.Stat(path); err == nil && !info.ModTime().After(a.now().UTC()) {
+		msg.ReceivedAt = info.ModTime().UTC()
 	}
 	if msg.SentAt.IsZero() {
 		msg.SentAt = msg.ReceivedAt
@@ -505,7 +515,7 @@ func maildirFolderPath(base, folder string) string {
 }
 
 func (a *App) syncMaildirFile(ctx context.Context, mb maildirMailbox, folder maildirFolder, path string) (bool, error) {
-	raw, err := os.ReadFile(path)
+	raw, err := readMaildirRaw(path)
 	if err != nil {
 		return false, err
 	}
@@ -523,8 +533,8 @@ func (a *App) syncMaildirFile(ctx context.Context, mb maildirMailbox, folder mai
 	if msg.MessageID == "" {
 		msg.MessageID = fmt.Sprintf("<%s@lanqin.local>", newID("msg"))
 	}
-	if msg.ReceivedAt.IsZero() {
-		msg.ReceivedAt = a.now().UTC()
+	if info, err := os.Stat(path); err == nil && !info.ModTime().After(a.now().UTC()) {
+		msg.ReceivedAt = info.ModTime().UTC()
 	}
 	if msg.SentAt.IsZero() {
 		msg.SentAt = msg.ReceivedAt
@@ -700,7 +710,7 @@ func (a *App) cleanupMissingMaildirMessages(ctx context.Context, seenFiles, scan
 		return 0, nil, nil
 	}
 	cutoff := a.now().UTC().Add(-5 * time.Minute).Format(time.RFC3339Nano)
-	rows, err := a.db.QueryContext(ctx, `SELECT id,mailbox_id,raw_path FROM messages WHERE mailbox_id IS NOT NULL AND mailbox_id<>'' AND raw_path<>'' AND updated_at<?`, cutoff)
+	rows, err := a.db.QueryContext(ctx, `SELECT id,mailbox_id,raw_path FROM messages WHERE mailbox_id IS NOT NULL AND mailbox_id<>'' AND raw_path<>'' AND updated_at<? AND EXISTS (SELECT 1 FROM mailboxes mb WHERE mb.id=messages.mailbox_id AND mb.status='active')`, cutoff)
 	if err != nil {
 		return 0, nil, err
 	}
@@ -748,16 +758,8 @@ func (a *App) cleanupMissingMaildirMessages(ctx context.Context, seenFiles, scan
 	}
 	mailboxIDs := make([]string, 0, len(missing))
 	for _, it := range missing {
-		a.deleteMessageFiles(ctx, it.ID)
-		var folderID sql.NullString
-		_ = a.db.QueryRowContext(ctx, `SELECT folder_id FROM messages WHERE id=?`, it.ID).Scan(&folderID)
-		if _, err := a.db.ExecContext(ctx, `DELETE FROM messages WHERE id=?`, it.ID); err != nil {
+		if err := a.deleteMessageLocked(ctx, it.ID); err != nil {
 			return 0, nil, err
-		}
-		if folderID.Valid && folderID.String != "" {
-			if _, err := a.bumpFolderModSeq(ctx, folderID.String); err != nil {
-				return 0, nil, err
-			}
 		}
 		mailboxIDs = append(mailboxIDs, it.MailboxID)
 	}
@@ -803,6 +805,9 @@ func unregisteredRecipientFromMessage(msg storedMessage, domain string) string {
 }
 
 func (a *App) parseMaildirMessage(raw []byte, fallbackTo string) (storedMessage, []AttachmentInput, error) {
+	if int64(len(raw)) > maxMIMERawBytes {
+		return storedMessage{}, nil, errors.New("MIME raw size limit exceeded")
+	}
 	m, err := netmail.ReadMessage(bytes.NewReader(raw))
 	if err != nil {
 		return storedMessage{}, nil, err
@@ -831,9 +836,6 @@ func (a *App) parseMaildirMessage(raw []byte, fallbackTo string) (storedMessage,
 		bodyHTML = "<p>" + htmlEscape(bodyText) + "</p>"
 	}
 	receivedAt := a.now().UTC()
-	if !sentAt.IsZero() {
-		receivedAt = sentAt
-	}
 	return storedMessage{
 		MessageUID:     newID("uid"),
 		MessageID:      strings.TrimSpace(m.Header.Get("Message-Id")),
@@ -855,7 +857,23 @@ func (a *App) parseMaildirMessage(raw []byte, fallbackTo string) (storedMessage,
 	}, parsed.Attachments, nil
 }
 
+const maxMIMEDecodedBytes int64 = 64 << 20
+const maxMIMERawBytes int64 = 100 << 20
+
+type mimeBudget struct {
+	parts     int
+	remaining int64
+}
+
 func parseMailPart(header textproto.MIMEHeader, body io.Reader, parsed *parsedMail) error {
+	return parseMailPartBudget(header, body, parsed, &mimeBudget{remaining: maxMIMEDecodedBytes}, 0)
+}
+
+func parseMailPartBudget(header textproto.MIMEHeader, body io.Reader, parsed *parsedMail, budget *mimeBudget, depth int) error {
+	budget.parts++
+	if depth > 20 || budget.parts > 256 {
+		return errors.New("MIME structure limit exceeded")
+	}
 	contentType := header.Get("Content-Type")
 	mediaType, params, err := mime.ParseMediaType(contentType)
 	if err != nil || mediaType == "" {
@@ -875,15 +893,19 @@ func parseMailPart(header textproto.MIMEHeader, body io.Reader, parsed *parsedMa
 			if err != nil {
 				return err
 			}
-			if err := parseMailPart(part.Header, part, parsed); err != nil {
+			if err := parseMailPartBudget(part.Header, part, parsed, budget, depth+1); err != nil {
 				return err
 			}
 		}
 		return nil
 	}
-	decoded, err := io.ReadAll(transferReader(header.Get("Content-Transfer-Encoding"), body))
+	decoded, err := io.ReadAll(io.LimitReader(transferReader(header.Get("Content-Transfer-Encoding"), body), budget.remaining+1))
 	if err != nil {
 		return err
+	}
+	budget.remaining -= int64(len(decoded))
+	if budget.remaining < 0 {
+		return errors.New("MIME decoded size limit exceeded")
 	}
 	filename := partFilename(header)
 	if filename != "" || (!strings.HasPrefix(strings.ToLower(mediaType), "text/") && len(decoded) > 0) {
@@ -1071,4 +1093,17 @@ func parseMailDate(value string) time.Time {
 		return t.UTC()
 	}
 	return time.Time{}
+}
+
+func readMaildirRaw(path string) ([]byte, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	raw, err := io.ReadAll(io.LimitReader(f, maxMIMERawBytes+1))
+	if err == nil && int64(len(raw)) > maxMIMERawBytes {
+		return nil, errors.New("MIME raw size limit exceeded")
+	}
+	return raw, err
 }

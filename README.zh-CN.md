@@ -1,4 +1,6 @@
-# LanQin Email
+# 315Mail
+
+本仓库保存截至 2026-11-30 现用的 315 邮局定制源码，基于 [LanQin Email](https://github.com/LanQin996/LanQin-Email)，保留原作者署名及 GPL-3.0-only 许可证。定制功能和源码构建方式见 [315Mail 定制说明](docs/315MAIL_CUSTOMIZATION.md)。生产数据库、邮件、附件、凭据及私有部署配置不随源码发布。
 
 [![English](https://img.shields.io/badge/English-README-blue)](./README.md)
 [![简体中文](https://img.shields.io/badge/%E7%AE%80%E4%BD%93%E4%B8%AD%E6%96%87-README-green)](./README.zh-CN.md)

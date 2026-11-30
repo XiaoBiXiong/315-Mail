@@ -292,14 +292,6 @@ func (a *App) writeMessageToNewMaildirFolder(ctx context.Context, messageID, fol
 	return a.writeRawMessageToMaildirFolder(ctx, messageID, folderID, raw, true, true)
 }
 
-func (a *App) deleteMessageMaildirFile(ctx context.Context, messageID string) {
-	var rawPath string
-	if err := a.db.QueryRowContext(ctx, `SELECT raw_path FROM messages WHERE id=?`, messageID).Scan(&rawPath); err != nil {
-		return
-	}
-	a.removeMaildirPath(ctx, rawPath)
-}
-
 func (a *App) updateMessageMaildirFlags(ctx context.Context, messageID string, read, starred *bool) error {
 	if strings.TrimSpace(a.cfg.MaildirRoot) == "" {
 		return nil
@@ -374,7 +366,7 @@ func (a *App) backfillSQLiteMessagesToMaildir(ctx context.Context) (int, error) 
 	if strings.TrimSpace(a.cfg.MaildirRoot) == "" {
 		return 0, nil
 	}
-	rows, err := a.db.QueryContext(ctx, `SELECT id FROM messages WHERE mailbox_id IS NOT NULL AND mailbox_id<>'' AND folder_id IS NOT NULL AND folder_id<>'' AND raw_path='' ORDER BY created_at LIMIT 100`)
+	rows, err := a.db.QueryContext(ctx, `SELECT id FROM messages WHERE mailbox_id IS NOT NULL AND mailbox_id<>'' AND folder_id IS NOT NULL AND folder_id<>'' AND raw_path='' AND EXISTS (SELECT 1 FROM mailboxes mb WHERE mb.id=messages.mailbox_id AND mb.status='active') ORDER BY created_at LIMIT 100`)
 	if err != nil {
 		return 0, err
 	}

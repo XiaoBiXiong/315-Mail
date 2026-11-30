@@ -21,6 +21,7 @@ var dummyLoginPasswordHash = func() []byte {
 
 func (a *App) handleLogin(w http.ResponseWriter, r *http.Request) {
 	var req struct {
+		Username       string `json:"username"`
 		Email          string `json:"email"`
 		Password       string `json:"password"`
 		TurnstileToken string `json:"turnstileToken"`
@@ -115,7 +116,18 @@ func (a *App) handleLogin(w http.ResponseWriter, r *http.Request) {
 		respondJSON(w, http.StatusOK, map[string]any{"user": user})
 		return
 	}
-	email := normalizeEmail(req.Email)
+	identifier := req.Username
+	if strings.TrimSpace(identifier) == "" {
+		identifier = req.Email
+	}
+	email := strings.ToLower(strings.TrimSpace(identifier))
+	resolved, resolveErr := a.resolveLoginIdentifier(r.Context(), email)
+	if resolveErr == nil {
+		email = resolved
+	} else if !errors.Is(resolveErr, sql.ErrNoRows) {
+		respondError(w, 500, "登录失败，请稍后重试")
+		return
+	}
 	if retryAfter, err := a.checkLoginRateLimit(r.Context(), email, clientIP); err != nil {
 		a.log.Warn("failed to check authentication rate limit", "stage", "password", "error", err)
 		respondError(w, http.StatusInternalServerError, "登录失败，请稍后重试")
@@ -130,7 +142,14 @@ func (a *App) handleLogin(w http.ResponseWriter, r *http.Request) {
 		respondError(w, http.StatusUnauthorized, "人机验证失败，请重试")
 		return
 	}
-	user, passwordHash, err := a.loadLoginUserByEmail(r.Context(), email)
+	var user *User
+	var passwordHash string
+	var err error
+	if resolveErr != nil {
+		err = errNotFound
+	} else {
+		user, passwordHash, err = a.loadLoginUserByEmail(r.Context(), email)
+	}
 	if err != nil && !errors.Is(err, errNotFound) {
 		respondError(w, http.StatusInternalServerError, "登录失败，请稍后重试")
 		return
@@ -153,7 +172,7 @@ func (a *App) handleLogin(w http.ResponseWriter, r *http.Request) {
 			respondLoginRateLimited(w, retryAfter)
 			return
 		}
-		respondError(w, http.StatusUnauthorized, "邮箱或密码错误")
+		respondError(w, http.StatusUnauthorized, "用户名或密码错误")
 		return
 	}
 	if err := a.attachUserAuthorization(r.Context(), user); err != nil {
@@ -204,6 +223,7 @@ func (a *App) handleRegister(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var req struct {
+		Username       string `json:"username"`
 		Email          string `json:"email"`
 		DisplayName    string `json:"displayName"`
 		Password       string `json:"password"`
@@ -230,8 +250,20 @@ func (a *App) handleRegister(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	username := ""
+	if strings.TrimSpace(req.Username) != "" {
+		var err error
+		username, err = normalizeUsername(req.Username)
+		if err != nil {
+			badRequest(w, err)
+			return
+		}
+	}
 	email := normalizeEmail(req.Email)
-	if email == "" || !strings.Contains(email, "@") {
+	if username != "" {
+		email = username
+	}
+	if email == "" || (username == "" && !strings.Contains(email, "@")) {
 		badRequest(w, errors.New("邮箱地址无效"))
 		return
 	}
@@ -244,12 +276,16 @@ func (a *App) handleRegister(w http.ResponseWriter, r *http.Request) {
 		displayName = strings.Split(email, "@")[0]
 	}
 	if len([]rune(displayName)) > 80 {
-		badRequest(w, errors.New("显示名称不能超过 80 个字符"))
+		badRequest(w, errors.New("昵称不能超过 80 个字符"))
 		return
 	}
 	var mailboxDomainID string
 	var mailboxLocalPart string
-	if strings.TrimSpace(req.DomainID) != "" && strings.TrimSpace(req.LocalPart) != "" {
+	if strings.TrimSpace(req.DomainID) != "" || strings.TrimSpace(req.LocalPart) != "" {
+		if strings.TrimSpace(req.DomainID) == "" || strings.TrimSpace(req.LocalPart) == "" {
+			badRequest(w, errors.New("请选择邮箱域名并填写邮箱前缀"))
+			return
+		}
 		mailboxDomainID = strings.TrimSpace(req.DomainID)
 		cleaned, err := requireCleanLocalPart(req.LocalPart)
 		if err != nil {
@@ -257,15 +293,27 @@ func (a *App) handleRegister(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		mailboxLocalPart = cleaned
-	} else {
-		if err := a.db.QueryRowContext(r.Context(), `SELECT id FROM domains WHERE status='active' ORDER BY created_at ASC LIMIT 1`).Scan(&mailboxDomainID); err != nil {
-			mailboxDomainID = ""
+	} else if username == "" {
+		domains, err := a.registrationPublicDomains(r.Context())
+		if err != nil {
+			respondError(w, http.StatusInternalServerError, "无法加载邮箱域名")
+			return
 		}
-		if mailboxDomainID != "" {
+		if len(domains) > 0 {
+			mailboxDomainID = domains[0].ID
 			mailboxLocalPart = strings.SplitN(email, "@", 2)[0]
 		}
 	}
 	if mailboxDomainID != "" && mailboxLocalPart != "" {
+		allowed, err := a.mailboxApplyDomainAllowed(r.Context(), mailboxDomainID)
+		if err != nil {
+			respondError(w, http.StatusInternalServerError, "无法加载邮箱域名")
+			return
+		}
+		if !allowed {
+			respondError(w, http.StatusBadRequest, "所选域名不可用，请选择其他域名")
+			return
+		}
 		for _, reserved := range parseReservedPrefixes(a.cfg.ReservedMailboxPrefixes) {
 			if mailboxLocalPart == reserved {
 				respondError(w, http.StatusForbidden, "该前缀已被保留，请使用其他前缀")
@@ -274,7 +322,11 @@ func (a *App) handleRegister(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if _, _, err := a.userByEmail(r.Context(), email); err == nil {
-		respondError(w, http.StatusConflict, "该邮箱已被注册")
+		if username != "" {
+			respondError(w, http.StatusConflict, "用户名已被使用")
+		} else {
+			respondError(w, http.StatusConflict, "该邮箱已被注册")
+		}
 		return
 	} else if !errors.Is(err, errNotFound) {
 		respondError(w, http.StatusInternalServerError, "failed to check user")
@@ -312,11 +364,25 @@ func (a *App) handleRegister(w http.ResponseWriter, r *http.Request) {
 	if _, err := tx.ExecContext(r.Context(), `INSERT INTO users(id,email,display_name,role,password_hash,disabled,created_at,updated_at)
 		VALUES(?,?,?,?,?,?,?,?)`, userID, email, displayName, "user", string(passwordHash), 0, now, now); err != nil {
 		if isUniqueViolation(err) {
-			respondError(w, http.StatusConflict, "该邮箱已被注册")
+			if username != "" {
+				respondError(w, http.StatusConflict, "用户名已被使用")
+			} else {
+				respondError(w, http.StatusConflict, "该邮箱已被注册")
+			}
 			return
 		}
 		respondError(w, http.StatusInternalServerError, "注册失败，请稍后重试")
 		return
+	}
+	if username != "" {
+		if err = createAccountIdentityTx(r.Context(), tx, userID, username); err != nil {
+			if isUniqueViolation(err) {
+				respondError(w, 409, "用户名已被使用")
+			} else {
+				respondError(w, 500, "注册失败，请稍后重试")
+			}
+			return
+		}
 	}
 	// Self-registration has no actor, so the actor-based grant checks in
 	// setUserPermissionGroups cannot apply here. The groups were validated when
@@ -343,7 +409,7 @@ func (a *App) handleRegister(w http.ResponseWriter, r *http.Request) {
 		// quota subject is assembled by hand. consumeMailboxQuotaTx only reads the
 		// limits from it; the counters it compares against come from the transaction.
 		quotaUser := &User{ID: userID, Limits: limits}
-		if _, err := a.createMailboxWithPasswordHashTx(r.Context(), tx, userID, mailboxDomainID, mailboxLocalPart, displayName, string(passwordHash), 1024, "active", quotaUser); err != nil {
+		if _, err := a.createMailboxWithPasswordHashTx(r.Context(), tx, userID, mailboxDomainID, mailboxLocalPart, displayName, string(passwordHash), 0, "active", quotaUser); err != nil {
 			switch {
 			case errors.Is(err, errInactiveDomain):
 				respondError(w, http.StatusBadRequest, "所选域名不可用，请选择其他域名")
@@ -397,11 +463,11 @@ func (a *App) handleUpdateProfile(w http.ResponseWriter, r *http.Request) {
 	}
 	displayName := strings.TrimSpace(req.DisplayName)
 	if displayName == "" {
-		badRequest(w, errors.New("请输入显示名称"))
+		badRequest(w, errors.New("请输入昵称"))
 		return
 	}
 	if len([]rune(displayName)) > 80 {
-		badRequest(w, errors.New("显示名称不能超过 80 个字符"))
+		badRequest(w, errors.New("昵称不能超过 80 个字符"))
 		return
 	}
 	_, err := a.db.ExecContext(r.Context(), `UPDATE users SET display_name=?, updated_at=? WHERE id=?`,
