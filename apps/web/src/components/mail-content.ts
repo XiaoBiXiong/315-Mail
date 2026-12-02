@@ -63,7 +63,8 @@ export function escapeHtml(value: string) {
 export function buildMailFrameSrcDoc(
   bodyHtml: string,
   bodyText: string,
-  language: Language = "zh-CN"
+  language: Language = "zh-CN",
+  options: { blockRemoteResources?: boolean; allowRemoteImages?: boolean } = {}
 ) {
   const rawBody = bodyHtml.trim() ? bodyHtml : `<pre>${escapeHtml(bodyText || "")}</pre>`
   const sanitized = foldMailQuotes(
@@ -81,7 +82,7 @@ export function buildMailFrameSrcDoc(
         "height",
       ],
       ADD_TAGS: ["html", "head", "body", "style", "center", "font"],
-      WHOLE_DOCUMENT: /<html[\s>]/i.test(rawBody) || /<body[\s>]/i.test(rawBody),
+      WHOLE_DOCUMENT: true,
     }),
     language
   )
@@ -96,9 +97,14 @@ export function buildMailFrameSrcDoc(
           /<html([^>]*)>/i,
           `<html$1><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><base target="_blank">${mailFrameBaseStyle()}</head>`
         )
-    return /<!doctype/i.test(withBase) ? withBase : `<!doctype html>${withBase}`
+    return applyMailResourcePolicy(
+      /<!doctype/i.test(withBase) ? withBase : `<!doctype html>${withBase}`,
+      language,
+      options
+    )
   }
-  return `<!doctype html>
+  return applyMailResourcePolicy(
+    `<!doctype html>
 <html>
 <head>
 <meta charset="utf-8">
@@ -107,7 +113,59 @@ export function buildMailFrameSrcDoc(
 ${mailFrameBaseStyle()}
 </head>
 <body>${sanitized}</body>
-</html>`
+</html>`,
+    language,
+    options
+  )
+}
+
+export function mailImagePlaceholder(image: HTMLImageElement, label: string) {
+  const placeholder = image.ownerDocument.createElement("span")
+  placeholder.className = "mail-image-placeholder"
+  placeholder.setAttribute("role", "img")
+  placeholder.setAttribute("aria-label", label)
+  placeholder.title = image.alt ? `${label} · ${image.alt}` : label
+  placeholder.textContent = "▧"
+  const dimension = (name: "width" | "height") => {
+    const value = image.style.getPropertyValue(name) || image.getAttribute(name) || ""
+    return /^\d+(?:\.\d+)?(?:px|%)?$/.test(value)
+      ? /^\d+(?:\.\d+)?$/.test(value)
+        ? `${value}px`
+        : value
+      : ""
+  }
+  const width = dimension("width") || "64px"
+  placeholder.style.width = width.endsWith("%") ? width : "100%"
+  if (!width.endsWith("%")) placeholder.style.maxWidth = width
+  placeholder.style.height = dimension("height") || "32px"
+  return placeholder
+}
+
+function applyMailResourcePolicy(
+  html: string,
+  language: Language,
+  options: { blockRemoteResources?: boolean; allowRemoteImages?: boolean }
+) {
+  if (!options.blockRemoteResources) return html
+  const doc = new DOMParser().parseFromString(html, "text/html")
+  const policy = doc.createElement("meta")
+  policy.httpEquiv = "Content-Security-Policy"
+  policy.content = `default-src 'none'; img-src data: blob:${options.allowRemoteImages ? " https: http:" : ""}; style-src 'unsafe-inline'; form-action 'none'; base-uri 'none'`
+  doc.head.prepend(policy)
+  const referrer = doc.createElement("meta")
+  referrer.name = "referrer"
+  referrer.content = "no-referrer"
+  doc.head.append(referrer)
+  for (const image of Array.from(doc.querySelectorAll("img"))) {
+    image.referrerPolicy = "no-referrer"
+    const src = image.getAttribute("src") || ""
+    const remote = !/^(?:data:|blob:)/i.test(src) || !!image.getAttribute("srcset")
+    if (remote && !options.allowRemoteImages) {
+      const placeholder = mailImagePlaceholder(image, translateUiText("外部图片已隐藏", language))
+      image.replaceWith(placeholder)
+    }
+  }
+  return `<!doctype html>${doc.documentElement.outerHTML}`
 }
 
 // Only fold our own recognizable reply header, not arbitrary blockquotes (which
@@ -170,7 +228,8 @@ function mailFrameBaseStyle() {
   html, body { margin: 0; padding: 0; background: #fff; color: #111827; }
   body {
     box-sizing: border-box;
-    overflow-wrap: anywhere;
+    overflow-wrap: break-word;
+    word-break: normal;
     -webkit-text-size-adjust: 100%;
     font-family: Arial, "Helvetica Neue", Helvetica, sans-serif;
     font-size: 14px;
@@ -178,9 +237,10 @@ function mailFrameBaseStyle() {
   }
   *, *::before, *::after { box-sizing: border-box; }
   img { max-width: 100%; height: auto; }
+  .mail-image-placeholder { display: inline-flex; align-items: center; justify-content: center; max-width: 100%; max-height: 180px; overflow: hidden; vertical-align: middle; white-space: nowrap; font: 16px/1 Arial, sans-serif; color: #64748b; background: #f1f5f9; border: 1px solid #e2e8f0; }
   table { max-width: 100%; }
   pre { white-space: pre-wrap; word-break: break-word; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
-  a { color: #2563eb; }
+  a { color: #2563eb; overflow-wrap: anywhere; }
   blockquote { margin: 16px 0; padding-left: 16px; border-left: 3px solid #d1d5db; color: #6b7280; }
   .mail-quoted-history { margin-top: 20px; }
   .mail-quoted-history > summary { cursor: pointer; color: #6b7280; font-size: 13px; }

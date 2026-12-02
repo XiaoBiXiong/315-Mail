@@ -33,6 +33,7 @@ func (a *App) Router() http.Handler {
 
 	r.Route("/api", func(r chi.Router) {
 		a.registerMailboxManagementRoutes(r)
+		a.registerLongLinkRoutes(r)
 		r.Get("/favicon.ico", a.handleGetFavicon)
 		r.Get("/public/settings", a.handlePublicSettings)
 		r.Post("/auth/register", a.handleRegister)

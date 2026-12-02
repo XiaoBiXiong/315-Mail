@@ -137,6 +137,9 @@ type PermissionGroup struct {
 }
 
 type PermissionLimits struct {
+	LongLinkMaxDays int `json:"longLinkMaxDays"`
+	MaxLongLinks    int `json:"maxLongLinks"`
+	LongLinksPerDay int `json:"longLinksPerDay"`
 	TotalStorageMB  int `json:"totalStorageMb"`
 	MaxAttachmentMB int `json:"maxAttachmentMb"`
 	SMTPDailyLimit  int `json:"smtpDailyLimit"`
@@ -155,6 +158,9 @@ type PermissionLimits struct {
 
 func defaultPermissionLimits() PermissionLimits {
 	return PermissionLimits{
+		LongLinkMaxDays:    30,
+		MaxLongLinks:       20,
+		LongLinksPerDay:    10,
 		MaxAttachmentMB:    25,
 		SMTPDailyLimit:     200,
 		SMTPMinuteLimit:    20,
@@ -166,6 +172,15 @@ func defaultPermissionLimits() PermissionLimits {
 }
 
 func normalizePermissionLimits(limits PermissionLimits) (PermissionLimits, error) {
+	if limits.LongLinkMaxDays < 0 || limits.LongLinkMaxDays > 36500 {
+		return PermissionLimits{}, errors.New("longLinkMaxDays must be between 0 and 36500")
+	}
+	if limits.MaxLongLinks < 0 || limits.MaxLongLinks > 36500 {
+		return PermissionLimits{}, errors.New("maxLongLinks must be between 0 and 36500")
+	}
+	if limits.LongLinksPerDay < 0 || limits.LongLinksPerDay > 36500 {
+		return PermissionLimits{}, errors.New("longLinksPerDay must be between 0 and 36500")
+	}
 	if limits.TotalStorageMB < 0 || limits.TotalStorageMB > 1073741824 {
 		return PermissionLimits{}, errors.New("totalStorageMb must be between 0 and 1073741824")
 	}
@@ -217,6 +232,9 @@ func encodePermissionLimits(limits PermissionLimits) string {
 
 func mergePermissionLimits(left, right PermissionLimits) PermissionLimits {
 	return PermissionLimits{
+		LongLinkMaxDays:    mergeLimitValue(left.LongLinkMaxDays, right.LongLinkMaxDays),
+		MaxLongLinks:       mergeLimitValue(left.MaxLongLinks, right.MaxLongLinks),
+		LongLinksPerDay:    mergeLimitValue(left.LongLinksPerDay, right.LongLinksPerDay),
 		TotalStorageMB:     mergeLimitValue(left.TotalStorageMB, right.TotalStorageMB),
 		MaxAttachmentMB:    mergeLimitValue(left.MaxAttachmentMB, right.MaxAttachmentMB),
 		SMTPDailyLimit:     mergeLimitValue(left.SMTPDailyLimit, right.SMTPDailyLimit),
@@ -248,6 +266,9 @@ func minimalLimits() PermissionLimits {
 	// zero value would make the merged limit permanently unlimited without
 	// raising an error. TestMinimalLimitsHasNoZeroField guards this.
 	return PermissionLimits{
+		LongLinksPerDay:    1,
+		MaxLongLinks:       1,
+		LongLinkMaxDays:    1,
 		TotalStorageMB:     1,
 		MaxAttachmentMB:    1,
 		SMTPDailyLimit:     1,
@@ -266,7 +287,7 @@ func actorCanGrantLimits(actor *User, limits PermissionLimits) bool {
 	if actor.Role == "admin" {
 		return true
 	}
-	return canGrantLimitValue(actor.Limits.TotalStorageMB, limits.TotalStorageMB) &&
+	return canGrantLimitValue(actor.Limits.LongLinksPerDay, limits.LongLinksPerDay) && canGrantLimitValue(actor.Limits.MaxLongLinks, limits.MaxLongLinks) && canGrantLimitValue(actor.Limits.LongLinkMaxDays, limits.LongLinkMaxDays) && canGrantLimitValue(actor.Limits.TotalStorageMB, limits.TotalStorageMB) &&
 		canGrantLimitValue(actor.Limits.MaxAttachmentMB, limits.MaxAttachmentMB) &&
 		canGrantLimitValue(actor.Limits.SMTPDailyLimit, limits.SMTPDailyLimit) &&
 		canGrantLimitValue(actor.Limits.SMTPMinuteLimit, limits.SMTPMinuteLimit) &&
@@ -328,6 +349,13 @@ var legacyPermissionExpansions = map[string][]string{
 }
 
 var permissionCatalogItems = []PermissionInfo{
+	{Key: PermissionLongLinksUse, Label: "使用长效链接", Description: "允许本人邮箱通过长效链接对外提供只读收信。", Category: "长效链接"},
+	{Key: PermissionLongLinksCreate, Label: "生成长效链接", Description: "生成及修改本人邮箱的长效链接。", Category: "长效链接"},
+	{Key: PermissionLongLinksPermanent, Label: "永久长效链接", Description: "允许生成没有到期时间的链接。", Category: "长效链接"},
+	{Key: PermissionLongLinksAdminView, Label: "查看长效链接", Description: "查看全站长效链接及状态。", Category: "长效链接"},
+	{Key: PermissionLongLinksAdminManage, Label: "管理长效链接", Description: "修改及撤销全站长效链接。", Category: "长效链接"},
+	{Key: PermissionLongLinksAdminBatch, Label: "批量生成长效链接", Description: "为符合权限与额度的邮箱批量生成链接。", Category: "长效链接"},
+
 	{Key: PermissionMailAccess, Label: "访问邮箱前台", Description: "进入邮箱前台并查看本人邮箱列表。", Category: "邮箱前台"},
 	{Key: PermissionMailRead, Label: "查看本人邮件", Description: "查看本人文件夹、邮件列表、星标邮件和邮件正文。", Category: "邮箱前台"},
 	{Key: PermissionMailSend, Label: "发送邮件", Description: "使用本人邮箱发送、回复和转发邮件。", Category: "邮箱前台"},

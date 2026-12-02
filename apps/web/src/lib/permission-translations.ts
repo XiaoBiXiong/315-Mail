@@ -7,6 +7,37 @@ export function permissionGroupName(group: { id: string; name: string }) {
 }
 
 export const permissionMessages: Record<PermissionKey, Omit<PermissionInfo, "key">> = {
+  "mail.long_links.use": {
+    label: "使用长效链接",
+    description: "允许本人邮箱通过长效链接对外提供只读收信。",
+    category: "长效链接",
+  },
+  "mail.long_links.create": {
+    label: "生成长效链接",
+    description: "生成及修改本人邮箱的长效链接。",
+    category: "长效链接",
+  },
+  "mail.long_links.permanent": {
+    label: "永久长效链接",
+    description: "允许生成没有到期时间的链接。",
+    category: "长效链接",
+  },
+  "admin.long_links.view": {
+    label: "查看长效链接",
+    description: "查看全站长效链接及状态。",
+    category: "长效链接",
+  },
+  "admin.long_links.manage": {
+    label: "管理长效链接",
+    description: "修改及撤销全站长效链接。",
+    category: "长效链接",
+  },
+  "admin.long_links.batch": {
+    label: "批量生成长效链接",
+    description: "为符合权限与额度的邮箱批量生成链接。",
+    category: "长效链接",
+  },
+
   "mail.access": {
     label: "访问邮箱前台",
     description: "进入邮箱前台并查看本人邮箱列表。",

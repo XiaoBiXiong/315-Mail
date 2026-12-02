@@ -63,6 +63,12 @@ func assertThreadIndexUpgrade(t *testing.T, db *sql.DB, driver string) {
 	if err := migrateExternalSchemaV19(ctx, conn, driver); err != nil {
 		t.Fatal(err)
 	}
+	if err := migrateExternalSchemaV20(ctx, conn, driver); err != nil {
+		t.Fatal(err)
+	}
+	if err := migrateExternalSchemaV21(ctx, conn, driver); err != nil {
+		t.Fatal(err)
+	}
 	query := `SELECT COUNT(*) FROM pg_indexes WHERE schemaname=current_schema() AND tablename='messages' AND indexname='idx_messages_mailbox_thread'`
 	want := 1
 	if driver == databaseDriverMySQL {

@@ -27,6 +27,9 @@ const AdminPage = React.lazy(() =>
 const ProfilePage = React.lazy(() =>
   import("@/pages/profile").then((module) => ({ default: module.ProfilePage }))
 )
+const LongLinkPage = React.lazy(() =>
+  import("@/pages/long-link").then((m) => ({ default: m.LongLinkPage }))
+)
 const NotFoundPage = React.lazy(() =>
   import("@/pages/not-found").then((module) => ({ default: module.NotFoundPage }))
 )
@@ -39,6 +42,7 @@ const queryClient = new QueryClient({
   defaultOptions: { queries: { refetchOnWindowFocus: false, staleTime: 10_000 } },
 })
 const router = createBrowserRouter([
+  { path: "/long-link", element: lazyPage(<LongLinkPage />), errorElement: <RouteError /> },
   { path: "/login", element: lazyPage(<LoginPage />), errorElement: <RouteError /> },
   { path: "/register", element: lazyPage(<RegisterPage />), errorElement: <RouteError /> },
   {

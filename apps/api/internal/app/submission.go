@@ -229,6 +229,18 @@ func (a *App) authenticateSubmission(ctx context.Context, username, password str
 func (a *App) submitSMTPMessage(ctx context.Context, user *User, mb *Mailbox, mailFrom string, recipients []string, r io.Reader) error {
 	a.mailboxLifecycleMu.RLock()
 	defer a.mailboxLifecycleMu.RUnlock()
+	if user == nil || mb == nil {
+		return smtpError(550, smtpserver.EnhancedCode{5, 7, 1}, "mailbox unavailable")
+	}
+	fresh, err := a.mailboxByID(ctx, mb.ID)
+	if err != nil || fresh.UserID != user.ID || fresh.Status != "active" || fresh.Address != mb.Address {
+		return smtpError(550, smtpserver.EnhancedCode{5, 7, 1}, "mailbox unavailable")
+	}
+	user, err = a.userByID(ctx, user.ID)
+	if err != nil || user.Disabled || !userHasPermission(user, PermissionMailSend) {
+		return smtpError(550, smtpserver.EnhancedCode{5, 7, 1}, "send permission required")
+	}
+	mb = fresh
 	if _, _, err := a.authorizedSender(ctx, mb, mailFrom); err != nil {
 		return smtpError(550, smtpserver.EnhancedCode{5, 7, 1}, "mailbox unavailable")
 	}

@@ -81,7 +81,7 @@ export * from "./api-types"
 const REQUEST_TIMEOUT_MS = 15_000
 const MAIL_DELIVERY_TIMEOUT_MS = 60_000
 
-async function request<T>(
+export async function request<T>(
   path: string,
   init: RequestInit & { timeoutMs?: number } = {}
 ): Promise<T> {

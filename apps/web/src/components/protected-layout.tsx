@@ -64,7 +64,18 @@ const adminSections: {
     icon: <Globe2 />,
     permissions: ["admin.domains.view", "admin.dns.view"],
   },
-  { key: "mailboxes", label: "邮箱账号", icon: <Mailbox />, permissions: ["admin.mailboxes.view"] },
+  {
+    key: "mailboxes",
+    label: "邮箱账号",
+    icon: <Mailbox />,
+    permissions: [
+      "admin.mailboxes.view",
+      "admin.long_links.view",
+      "admin.long_links.manage",
+      "admin.long_links.batch",
+    ],
+  },
+
   { key: "aliases", label: "别名转发", icon: <Copy />, permissions: ["admin.aliases.view"] },
   { key: "messages", label: "全部邮件", icon: <Inbox />, permissions: ["admin.messages.view"] },
   {
@@ -247,7 +258,13 @@ function AdminSectionItems({
   }
   return sections.map((item) => (
     <SidebarMenuItem key={item.key}>
-      <SidebarMenuButton asChild isActive={activeSection === item.key} tooltip={uiText(item.label)}>
+      <SidebarMenuButton
+        asChild
+        isActive={
+          activeSection === item.key || (activeSection === "longLinks" && item.key === "mailboxes")
+        }
+        tooltip={uiText(item.label)}
+      >
         <Link to={`/admin?section=${item.key}`} onClick={closeMobile}>
           {item.icon}
           <span>{uiText(item.label)}</span>

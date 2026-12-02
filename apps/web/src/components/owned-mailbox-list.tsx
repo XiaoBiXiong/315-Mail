@@ -14,6 +14,8 @@ import {
   Search,
   Trash2,
   UserPlus,
+  Share2,
+  Link2,
 } from "lucide-react"
 import {
   api,
@@ -64,6 +66,8 @@ type OwnedMailboxListProps = {
   canTransfer: boolean
   onSelect: (id: string) => void
   onTransfer: (id: string) => void
+  onShare: (id: string) => void
+  onLongLink: (id: string) => void
   onCopy: (text: string) => void
   onOpen: (id: string) => void
 }
@@ -83,6 +87,8 @@ export function OwnedMailboxList({
   canTransfer,
   onSelect,
   onTransfer,
+  onShare,
+  onLongLink,
   onCopy,
   onOpen,
 }: OwnedMailboxListProps) {
@@ -406,19 +412,7 @@ export function OwnedMailboxList({
                       <CircleCheck className="size-4 sm:hidden" />
                       <span className="hidden sm:inline">{uiText("设为默认邮箱")}</span>
                     </Button>
-                    {canTransfer && (
-                      <Button
-                        variant="outline"
-                        className="size-8 p-0 text-sm sm:h-8 sm:w-auto sm:px-2"
-                        aria-label={uiText("转让")}
-                        title={uiText("转让")}
-                        disabled={pending}
-                        onClick={() => onTransfer(item.id)}
-                      >
-                        <UserPlus className="size-4" />
-                        <span className="hidden sm:inline">{uiText("转让")}</span>
-                      </Button>
-                    )}
+
                     <Button
                       variant="outline"
                       className="h-8 px-2 text-sm"
@@ -451,6 +445,22 @@ export function OwnedMailboxList({
                             <PencilLine className="size-4" />
                             {uiText("设置备注")}
                           </DropdownMenuItem>
+                          {canTransfer && (
+                            <>
+                              <DropdownMenuItem onSelect={() => onTransfer(item.id)}>
+                                <UserPlus className="size-4" />
+                                {uiText("邮箱转让")}
+                              </DropdownMenuItem>
+                              <DropdownMenuItem onSelect={() => onShare(item.id)}>
+                                <Share2 className="size-4" />
+                                {uiText("邮箱共享")}
+                              </DropdownMenuItem>
+                              <DropdownMenuItem onSelect={() => onLongLink(item.id)}>
+                                <Link2 className="size-4" />
+                                {uiText("长效链接")}
+                              </DropdownMenuItem>
+                            </>
+                          )}
                           <DropdownMenuItem
                             onSelect={() =>
                               mutation.mutate({

@@ -18,6 +18,10 @@ export const MAIL_PERMISSIONS: PermissionKey[] = [
 ]
 
 export const ADMIN_PERMISSIONS: PermissionKey[] = [
+  "admin.long_links.view",
+  "admin.long_links.manage",
+  "admin.long_links.batch",
+
   "admin.overview.view",
   "admin.users.view",
   "admin.users.create",

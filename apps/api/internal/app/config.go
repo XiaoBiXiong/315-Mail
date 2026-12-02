@@ -70,6 +70,7 @@ type Config struct {
 	MailTranslateEnabled            bool
 	MailTranslateMaxChars           int
 	NotificationSecretKey           string
+	LongLinkSecretKey               string
 	BackupSecretKey                 string
 	BackupArtifactDir               string
 	BackupWorkspace                 string
@@ -149,6 +150,7 @@ func LoadConfig() Config {
 		MailTranslateEnabled:            getenvBool("LANQIN_MAIL_TRANSLATE_ENABLED", true),
 		MailTranslateMaxChars:           getenvInt("LANQIN_MAIL_TRANSLATE_MAX_CHARS", 8000),
 		NotificationSecretKey:           getenv("LANQIN_NOTIFICATION_SECRET_KEY", ""),
+		LongLinkSecretKey:               getenv("LANQIN_LONG_LINK_SECRET_KEY", ""),
 		BackupSecretKey:                 getenv("LANQIN_BACKUP_SECRET_KEY", ""),
 		BackupArtifactDir:               getenv("LANQIN_BACKUP_ARTIFACT_DIR", ""),
 		BackupWorkspace:                 getenv("LANQIN_BACKUP_WORKSPACE", ""),

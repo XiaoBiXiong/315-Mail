@@ -9,9 +9,10 @@ import (
 	"time"
 )
 
-const externalSchemaVersion = 19
+const externalSchemaVersion = 21
 
 var externalSchemaTables = []string{
+	"mailbox_long_links",
 	"account_identities",
 	"mailbox_management",
 	"domain_collections",
@@ -190,6 +191,12 @@ func initializeExternalSchemaOnConn(ctx context.Context, conn *sql.Conn, driver 
 		if err := migrateExternalSchemaV19(ctx, conn, driver); err != nil {
 			return err
 		}
+		if err := migrateExternalSchemaV20(ctx, conn, driver); err != nil {
+			return err
+		}
+		if err := migrateExternalSchemaV21(ctx, conn, driver); err != nil {
+			return err
+		}
 		idx := `CREATE INDEX IF NOT EXISTS idx_mailbox_push_recipient ON mailbox_push_requests(to_user_id,status,created_at DESC)`
 		if driver == databaseDriverMySQL {
 			idx = `CREATE INDEX idx_mailbox_push_recipient ON mailbox_push_requests(to_user_id,status,created_at)`
@@ -234,7 +241,7 @@ func initializeExternalSchemaOnConn(ctx context.Context, conn *sql.Conn, driver 
 	for _, migration := range []struct {
 		version int
 		name    string
-	}{{1, migrationName}, {2, "external_schema_v2_linuxdo_sso"}, {3, "external_schema_v3_registration_invites"}, {4, "external_schema_v4_telegram_notifications"}, {5, "external_schema_v5_login_rate_limits"}, {6, "external_schema_v6_queue_leases"}, {7, "external_schema_v7_message_threads"}, {8, "external_schema_v8_mailbox_quota"}, {9, "external_schema_v9_invite_groups_mailbox_rate"}, {10, "external_schema_v10_session_indexes_totp_replay"}, {11, "external_schema_v11_smtp_rate_recipients"}, {12, "external_schema_v12_domain_collection"}, {13, "external_schema_v13_folder_order"}, {14, "external_schema_v14_transfer_options"}, {15, "external_schema_v15_profile_order"}, {16, "external_schema_v16_thread_index"}, {17, "external_schema_v17_mailbox_management"}, {18, "external_schema_v18_account_identity"}, {19, "external_schema_v19_transfer_recall"}} {
+	}{{1, migrationName}, {2, "external_schema_v2_linuxdo_sso"}, {3, "external_schema_v3_registration_invites"}, {4, "external_schema_v4_telegram_notifications"}, {5, "external_schema_v5_login_rate_limits"}, {6, "external_schema_v6_queue_leases"}, {7, "external_schema_v7_message_threads"}, {8, "external_schema_v8_mailbox_quota"}, {9, "external_schema_v9_invite_groups_mailbox_rate"}, {10, "external_schema_v10_session_indexes_totp_replay"}, {11, "external_schema_v11_smtp_rate_recipients"}, {12, "external_schema_v12_domain_collection"}, {13, "external_schema_v13_folder_order"}, {14, "external_schema_v14_transfer_options"}, {15, "external_schema_v15_profile_order"}, {16, "external_schema_v16_thread_index"}, {17, "external_schema_v17_mailbox_management"}, {18, "external_schema_v18_account_identity"}, {19, "external_schema_v19_transfer_recall"}, {20, "external_schema_v20_long_links"}, {21, "external_schema_v21_long_link_tokens"}} {
 		marker := fmt.Sprintf("INSERT INTO schema_migrations(version,name,applied_at) VALUES(%d,'%s',CURRENT_TIMESTAMP)", migration.version, migration.name)
 		if _, err := executor.ExecContext(ctx, marker); err != nil {
 			return fmt.Errorf("external schema: record v%d: %w", migration.version, err)

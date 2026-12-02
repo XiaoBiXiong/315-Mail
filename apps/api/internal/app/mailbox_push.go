@@ -341,6 +341,9 @@ func (a *App) resolveMailboxTransfer(ctx context.Context, id string, u *User, ac
 	if _, err = tx.ExecContext(ctx, `DELETE FROM mailbox_management WHERE mailbox_id=?`, mailboxID); err != nil {
 		return nil, &transferResolveError{500, "failed to reset private mailbox metadata"}
 	}
+	if err = revokeMailboxLongLinks(ctx, tx, mailboxID, stamp); err != nil {
+		return nil, &transferResolveError{500, "failed to revoke links"}
+	}
 	if _, err = tx.ExecContext(ctx, `UPDATE mailbox_shares SET revoked_at=?,version=version+1,updated_at=? WHERE mailbox_id=? AND revoked_at IS NULL AND left_at IS NULL`, stamp, stamp, mailboxID); err != nil {
 		return nil, &transferResolveError{500, "failed to revoke shares"}
 	}

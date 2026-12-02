@@ -16,6 +16,7 @@ import { OwnedMailboxList } from "@/components/owned-mailbox-list"
 import { MailboxCreateForm } from "@/components/mailbox-create-form"
 import "@/styles/mailbox-workspace.css"
 import { MailboxTransferForm } from "@/components/mailbox-transfer-form"
+import { LongLinksPanel } from "@/components/long-links"
 import { MailStatistics } from "@/components/mail-statistics"
 
 import * as React from "react"
@@ -28,7 +29,6 @@ import {
   BarChart3,
   Ban,
   Bell,
-  Contact,
   Copy,
   Info,
   KeyRound,
@@ -161,10 +161,10 @@ type Tab =
   | "apiTokens"
   | "mailboxes"
   | "sharing"
+  | "longLinks"
   | "transfers"
   | "clients"
   | "signatures"
-  | "contacts"
   | "cleanup"
   | "rules"
   | "blocked"
@@ -181,7 +181,7 @@ const tabs: Record<Tab, { label: string; icon: React.ReactNode }> = {
   mailboxes: { label: "邮箱管理", icon: <Mail className="h-4 w-4" /> },
   transfers: { label: "邮箱转让", icon: <UserPlus className="h-4 w-4" /> },
   sharing: { label: "邮箱共享", icon: <Share2 className="h-4 w-4" /> },
-  contacts: { label: "联系人管理", icon: <Contact className="h-4 w-4" /> },
+  longLinks: { label: "长效链接", icon: <Link2 className="h-4 w-4" /> },
   signatures: { label: "签名管理", icon: <KeyRound className="h-4 w-4" /> },
   rules: { label: "收件规则", icon: <SlidersHorizontal className="h-4 w-4" /> },
   blocked: { label: "拦截邮件", icon: <Ban className="h-4 w-4" /> },
@@ -191,11 +191,11 @@ const tabs: Record<Tab, { label: string; icon: React.ReactNode }> = {
   apiTokens: { label: "开发者服务端", icon: <KeyRound className="h-4 w-4" /> },
 }
 const tabKeys = Object.keys(tabs) as Tab[]
-const mailboxTabs: Tab[] = ["mailboxes", "contacts", "transfers", "sharing"]
+const mailboxTabs: Tab[] = ["mailboxes", "transfers", "sharing", "longLinks"]
 const mailboxTabLabels: Partial<Record<Tab, string>> = {
   mailboxes: "我的邮箱",
-  contacts: "联系方式",
   sharing: "邮箱共享",
+  longLinks: "长效链接",
   transfers: "邮箱转让",
 }
 export function ProfilePage() {
@@ -233,7 +233,6 @@ export function ProfilePage() {
   const canReadMail = hasPermission(user, "mail.messages.read")
   const canOrganizeMail = hasPermission(user, "mail.messages.organize")
   const canManageLabels = hasPermission(user, "mail.labels.manage")
-  const canManageContacts = hasPermission(user, "mail.contacts.manage")
   const canManageSignatures = hasPermission(user, "mail.signatures.manage")
   const canManageRules = hasPermission(user, "mail.rules.manage")
   const canManageBlocked = hasPermission(user, "mail.blocked_senders.manage")
@@ -244,17 +243,22 @@ export function ProfilePage() {
     if (key === "apiTokens") return true
     if (key === "mailboxes") return canAccessMail || canApplyMailbox
     if (key === "transfers") return canAccessMail
+    if (key === "longLinks") return canAccessMail && canReadMail
     if (key === "sharing") return canAccessMail && canReadMail
     if (key === "clients") return canAccessMail
     if (key === "signatures") return canManageSignatures
-    if (key === "contacts") return canManageContacts
     if (key === "cleanup") return canOrganizeMail
     if (key === "rules") return canManageRules
     if (key === "blocked") return canManageBlocked
     if (key === "stats") return canViewStats
     return false
   })
-  const tab: Tab = rawTab && visibleTabKeys.includes(rawTab) ? rawTab : "profile"
+  const tab: Tab =
+    rawTab && visibleTabKeys.includes(rawTab)
+      ? rawTab
+      : params.get("tab") === "contacts"
+        ? "mailboxes"
+        : "profile"
   const inMailboxManagement = mailboxTabs.includes(tab)
   const availableMailboxTabs = mailboxTabs.filter((key) => visibleTabKeys.includes(key))
   const defaultSidebarTabKeys = visibleTabKeys.filter(
@@ -283,11 +287,6 @@ export function ProfilePage() {
     queryKey: ["api-tokens"],
     queryFn: api.apiTokens,
     enabled: tab === "apiTokens",
-  })
-  const contacts = useQuery({
-    queryKey: ["contacts"],
-    queryFn: api.contacts,
-    enabled: canManageContacts && tab === "contacts",
   })
   const signatures = useQuery({
     queryKey: ["signatures"],
@@ -458,26 +457,6 @@ export function ProfilePage() {
       toast({ title: "API Token 已撤销" })
     },
     onError: (error) => toast({ title: "撤销失败", description: errorMessage(error) }),
-  })
-  const createContact = useMutation({
-    mutationFn: (form: FormData) =>
-      api.createContact({
-        name: String(form.get("name") || ""),
-        email: String(form.get("email") || ""),
-        note: String(form.get("note") || ""),
-      }),
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["contacts"] })
-      toast({ title: "联系人已保存" })
-    },
-    onError: (error) => toast({ title: "保存失败", description: errorMessage(error) }),
-  })
-  const deleteContact = useMutation({
-    mutationFn: api.deleteContact,
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["contacts"] })
-      toast({ title: "联系人已删除" })
-    },
   })
   const createSignature = useMutation({
     mutationFn: (form: FormData) =>
@@ -1027,8 +1006,7 @@ export function ProfilePage() {
                   <main
                     className={cn(
                       "mx-auto w-full p-6",
-                      inMailboxManagement ? "mailbox-workspace max-w-[944px]" : "max-w-6xl",
-                      tab === "contacts" && "max-w-[1072px]"
+                      inMailboxManagement ? "mailbox-workspace max-w-[944px]" : "max-w-6xl"
                     )}
                   >
                     {renderTab()}
@@ -1117,6 +1095,14 @@ export function ProfilePage() {
             setTransferMailboxId(id)
             setTab("transfers")
           }}
+          onShare={(id) => {
+            setMailboxId(id)
+            setTab("sharing")
+          }}
+          onLongLink={(id) => {
+            setMailboxId(id)
+            setTab("longLinks")
+          }}
           canTransfer={canAccessMail && canReadMail}
           selectedMailboxId={mailboxId}
           canManage={canAccessMail}
@@ -1158,7 +1144,14 @@ export function ProfilePage() {
           onSyncExternalFolder={(id, folder) => syncExternalImapFolder.mutate({ id, folder })}
         />
       )
-    if (tab === "sharing") return <MailboxSharingSection mailboxes={mailboxes.data?.items || []} />
+    if (tab === "longLinks") return <LongLinksPanel initialMailboxId={mailboxId} />
+    if (tab === "sharing")
+      return (
+        <MailboxSharingSection
+          mailboxes={mailboxes.data?.items || []}
+          initialMailboxId={mailboxId}
+        />
+      )
     if (tab === "apiTokens")
       return (
         <ApiTokensSection
@@ -1197,17 +1190,6 @@ export function ProfilePage() {
           onUpdate={(id, form) => updateSignature.mutate({ id, form })}
           onSetDefault={(id) => setDefaultSignature.mutate(id)}
           onDelete={(id) => deleteSignature.mutate(id)}
-        />
-      )
-    if (tab === "contacts")
-      return (
-        <ContactsSection
-          items={contacts.data?.items || []}
-          loading={contacts.isLoading}
-          pending={createContact.isPending}
-          onCreate={(form) => createContact.mutateAsync(form).then(() => undefined)}
-          onDelete={(id) => deleteContact.mutate(id)}
-          onCopy={copy}
         />
       )
     if (tab === "cleanup")
@@ -1746,6 +1728,8 @@ function MailboxManagement({
   onSelectExternalRunAccount,
   onSelect,
   onTransfer,
+  onShare,
+  onLongLink,
   canTransfer,
   onCopy,
   onOpen,
@@ -1777,6 +1761,8 @@ function MailboxManagement({
   externalSyncRuns: ExternalImapSyncRun[]
   onSelectExternalRunAccount: (id: string) => void
   onTransfer: (id: string) => void
+  onShare: (id: string) => void
+  onLongLink: (id: string) => void
   canTransfer: boolean
   onSelect: (id: string) => void
   onCopy: (text: string) => void
@@ -1812,6 +1798,8 @@ function MailboxManagement({
         canTransfer={canTransfer}
         onSelect={onSelect}
         onTransfer={onTransfer}
+        onShare={onShare}
+        onLongLink={onLongLink}
         onCopy={onCopy}
         onOpen={onOpen}
       />
@@ -3229,185 +3217,6 @@ function SignaturesSection({
   )
 }
 
-function ContactsSection({
-  items,
-  loading,
-  onCreate,
-  onDelete,
-  onCopy,
-  pending,
-}: {
-  items: { id: string; name: string; email: string; note: string }[]
-  loading: boolean
-  onCreate: (form: FormData) => Promise<void>
-  onDelete: (id: string) => void
-  onCopy: (text: string) => void
-  pending: boolean
-}) {
-  useUiLanguage()
-
-  const [createError, setCreateError] = React.useState<unknown>(null)
-  const [search, setSearch] = React.useState("")
-  const filteredItems = items.filter((item) =>
-    (item.name + " " + item.email + " " + item.note)
-      .toLocaleLowerCase()
-      .includes(search.trim().toLocaleLowerCase())
-  )
-  const [pendingConfirm, setPendingConfirm] = React.useState<PendingConfirm | null>(null)
-  return (
-    <div className="space-y-6">
-      <div className="grid grid-cols-3 gap-3">
-        {[
-          ["联系人", items.length],
-          ["有备注", items.filter((item) => item.note).length],
-          ["搜索结果", filteredItems.length],
-        ].map(([label, count]) => (
-          <Card key={label} className="rounded-lg p-3 shadow-none sm:p-4">
-            <div className="text-sm text-muted-foreground">{uiText(String(label))}</div>
-            <div className="mt-2 text-2xl font-semibold tabular-nums">{loading ? "—" : count}</div>
-          </Card>
-        ))}
-      </div>
-      <Card className="rounded-lg shadow-none">
-        <CardHeader>
-          <CardTitle className="text-lg leading-7">{uiText("新增联系人")}</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <form
-            className="grid gap-3 sm:grid-cols-2 lg:grid-cols-[1fr_1.2fr_1fr_auto] lg:items-end"
-            onSubmit={async (e) => {
-              e.preventDefault()
-              if (pending) return
-              const form = e.currentTarget
-              setCreateError(null)
-              try {
-                await onCreate(new FormData(form))
-                form.reset()
-              } catch (error) {
-                setCreateError(error)
-              }
-            }}
-          >
-            <Field label={uiText("姓名")}>
-              <Input name="name" placeholder={uiText("张三")} />
-            </Field>
-            <Field label={uiText("邮箱")}>
-              <Input name="email" type="email" required />
-            </Field>
-            <Field label={uiText("备注")}>
-              <Input name="note" />
-            </Field>
-            <Button className="w-full" disabled={pending}>
-              {pending ? uiText("保存中...") : uiText("保存联系人")}
-            </Button>
-          </form>
-          {createError != null && (
-            <div role="alert" className="mt-3 text-sm text-destructive">
-              {uiText(errorMessage(createError))}
-            </div>
-          )}
-        </CardContent>
-      </Card>
-      <Card className="overflow-hidden rounded-lg shadow-none">
-        <CardHeader className="flex flex-col gap-3 border-b p-4 sm:flex-row sm:items-center sm:justify-between">
-          <CardTitle className="text-lg leading-7">{uiText("联系人列表")}</CardTitle>
-          <div className="relative w-full sm:max-w-xs">
-            <Search className="pointer-events-none absolute left-3 top-2.5 size-4 text-muted-foreground" />
-            <Input
-              className="pl-9"
-              value={search}
-              onChange={(event) => setSearch(event.target.value)}
-              aria-label={uiText("搜索联系人姓名或邮箱")}
-              placeholder={uiText("搜索联系人姓名或邮箱")}
-            />
-          </div>
-        </CardHeader>
-        <CardContent className="divide-y p-0">
-          {loading && (
-            <div role="status" className="p-8 text-center text-muted-foreground">
-              {uiText("加载中...")}
-            </div>
-          )}
-          {filteredItems.map((item) => (
-            <div
-              key={item.id}
-              className="flex flex-wrap items-center justify-between gap-3 p-4 hover:bg-muted/30"
-            >
-              <div className="flex min-w-0 flex-1 items-center gap-4">
-                <Avatar className="size-10 shrink-0">
-                  <AvatarFallback>
-                    {Array.from(item.name || item.email)[0]?.toUpperCase()}
-                  </AvatarFallback>
-                </Avatar>
-                <div className="min-w-0">
-                  <div className="break-words text-base font-semibold">
-                    {item.name || item.email}
-                  </div>
-                  <div className="mt-0.5 break-all text-sm text-muted-foreground">{item.email}</div>
-                  {item.note && (
-                    <div className="mt-1 break-words text-sm text-muted-foreground">
-                      {item.note}
-                    </div>
-                  )}
-                </div>
-              </div>
-              <div className="flex shrink-0 gap-1">
-                <Button
-                  variant="outline"
-                  size="sm"
-                  className="h-8 text-sm"
-                  onClick={() => onCopy(item.email)}
-                >
-                  {uiText("复制")}
-                </Button>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  className="h-8 text-sm text-destructive"
-                  onClick={() =>
-                    setPendingConfirm({
-                      title: "删除联系人？",
-                      description: uiMessage("{0} 将从联系人列表中移除。", [item.email]),
-                      confirmText: "删除联系人",
-                      onConfirm: () => {
-                        onDelete(item.id)
-                        setPendingConfirm(null)
-                      },
-                    })
-                  }
-                >
-                  {uiText("删除")}
-                </Button>
-              </div>
-            </div>
-          ))}
-          {!loading && filteredItems.length === 0 && (
-            <div className="grid min-h-48 place-items-center p-6 text-center">
-              <div>
-                <Contact className="mx-auto mb-4 size-10 text-muted-foreground/60" />
-                <div className="font-medium">
-                  {uiText(items.length ? "没有匹配的联系人" : "暂无联系人")}
-                </div>
-              </div>
-            </div>
-          )}
-        </CardContent>
-      </Card>
-      <ConfirmDialog
-        open={!!pendingConfirm}
-        title={pendingConfirm?.title || ""}
-        description={pendingConfirm?.description}
-        confirmText={pendingConfirm?.confirmText || uiText("删除")}
-        destructive
-        onOpenChange={(open) => {
-          if (!open) setPendingConfirm(null)
-        }}
-        onConfirm={() => pendingConfirm?.onConfirm()}
-      />
-    </div>
-  )
-}
-
 function CleanupSection({
   mailbox,
   stats,
@@ -4315,7 +4124,13 @@ function BlockedSection({
   )
 }
 
-function MailboxSharingSection({ mailboxes: ownedMailboxes }: { mailboxes: Mailbox[] }) {
+function MailboxSharingSection({
+  mailboxes: ownedMailboxes,
+  initialMailboxId,
+}: {
+  mailboxes: Mailbox[]
+  initialMailboxId?: string
+}) {
   useUiLanguage()
 
   const mailboxes = React.useMemo(
@@ -4324,7 +4139,7 @@ function MailboxSharingSection({ mailboxes: ownedMailboxes }: { mailboxes: Mailb
   )
   const qc = useQueryClient()
   const { toast } = useToast()
-  const [mailboxId, setMailboxId] = React.useState("")
+  const [mailboxId, setMailboxId] = React.useState(initialMailboxId || "")
   const [userQuery, setUserQuery] = React.useState("")
   const [debouncedQuery, setDebouncedQuery] = React.useState("")
   const [selectedUser, setSelectedUser] = React.useState<ShareUser | null>(null)

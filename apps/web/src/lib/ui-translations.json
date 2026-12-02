@@ -3090,8 +3090,8 @@
     "en": "Copy"
   },
   "选择域名": {
-    "zh-TW": "選擇域名",
-    "en": "Select domain"
+    "en": "Select domain",
+    "zh-TW": "選擇網域"
   },
   "请输入双因素验证码": {
     "zh-TW": "請輸入雙因素驗證碼",
@@ -6834,8 +6834,8 @@
     "en": "Select all mailboxes"
   },
   "选择邮箱 {0}": {
-    "zh-TW": "選擇信箱 {0}",
-    "en": "Select mailbox {0}"
+    "en": "Select mailbox {0}",
+    "zh-TW": "選擇信箱 {0}"
   },
   "注册时间：{0}": {
     "zh-TW": "註冊時間：{0}",
@@ -7192,5 +7192,538 @@
   "按注册时间从早到晚排序，置顶优先；相同分组名归为一组。": {
     "en": "Oldest mailboxes first, with pinned mailboxes at the top. Matching names form a group.",
     "zh-TW": "按註冊時間由早到晚排序，置頂優先；相同分組名歸為一組。"
+  },
+  "长效链接": {
+    "zh-TW": "長效連結",
+    "en": "Mailbox links"
+  },
+  "长效链接管理": {
+    "zh-TW": "長效連結管理",
+    "en": "Mailbox link management"
+  },
+  "使用长效链接": {
+    "zh-TW": "使用長效連結",
+    "en": "Use mailbox links"
+  },
+  "生成长效链接": {
+    "zh-TW": "產生長效連結",
+    "en": "Create mailbox links"
+  },
+  "永久长效链接": {
+    "zh-TW": "永久長效連結",
+    "en": "Permanent mailbox links"
+  },
+  "查看长效链接": {
+    "zh-TW": "檢視長效連結",
+    "en": "View mailbox links"
+  },
+  "管理长效链接": {
+    "zh-TW": "管理長效連結",
+    "en": "Manage mailbox links"
+  },
+  "批量生成长效链接": {
+    "zh-TW": "批次產生長效連結",
+    "en": "Bulk create mailbox links"
+  },
+  "允许本人邮箱通过长效链接对外提供只读收信。": {
+    "zh-TW": "允許本人信箱透過長效連結提供唯讀收信。",
+    "en": "Allow read-only inbox access through links for owned mailboxes."
+  },
+  "生成及修改本人邮箱的长效链接。": {
+    "zh-TW": "產生及修改本人信箱的長效連結。",
+    "en": "Create and edit links for owned mailboxes."
+  },
+  "允许生成没有到期时间的链接。": {
+    "zh-TW": "允許產生沒有到期時間的連結。",
+    "en": "Allow links without an expiration date."
+  },
+  "查看全站长效链接及状态。": {
+    "zh-TW": "檢視全站長效連結及狀態。",
+    "en": "View all mailbox links and their status."
+  },
+  "修改及撤销全站长效链接。": {
+    "zh-TW": "修改及撤銷全站長效連結。",
+    "en": "Edit and revoke all mailbox links."
+  },
+  "为符合权限与额度的邮箱批量生成链接。": {
+    "zh-TW": "為符合權限與額度的信箱批次產生連結。",
+    "en": "Bulk create links subject to each mailbox owner's permissions and quota."
+  },
+  "每日生成链接上限（北京时间）": {
+    "zh-TW": "每日產生連結上限（北京時間）",
+    "en": "Daily link creation limit (Beijing time)"
+  },
+  "有效链接数量上限": {
+    "zh-TW": "有效連結數量上限",
+    "en": "Active link limit"
+  },
+  "链接最长有效期（天）": {
+    "zh-TW": "連結最長有效期（天）",
+    "en": "Maximum link lifetime (days)"
+  },
+  "今日生成 {0} / {1}": {
+    "zh-TW": "今日產生 {0} / {1}",
+    "en": "Created today {0} / {1}"
+  },
+  "有效链接上限：{0}": {
+    "zh-TW": "有效連結上限：{0}",
+    "en": "Active link limit: {0}"
+  },
+  "最长有效期：{0} 天": {
+    "zh-TW": "最長有效期：{0} 天",
+    "en": "Maximum lifetime: {0} days"
+  },
+  "生成完成": {
+    "zh-TW": "產生完成",
+    "en": "Links processed"
+  },
+  "批量生成": {
+    "zh-TW": "批次產生",
+    "en": "Bulk create"
+  },
+  "创建链接": {
+    "zh-TW": "建立連結",
+    "en": "Create link"
+  },
+  "暂无长效链接": {
+    "zh-TW": "暫無長效連結",
+    "en": "No mailbox links yet"
+  },
+  "有效": {
+    "zh-TW": "有效",
+    "en": "Active"
+  },
+  "邮箱不可用": {
+    "zh-TW": "信箱不可用",
+    "en": "Mailbox unavailable"
+  },
+  "权限已停用": {
+    "zh-TW": "權限已停用",
+    "en": "Permission disabled"
+  },
+  "密码保护": {
+    "zh-TW": "密碼保護",
+    "en": "Password protected"
+  },
+  "到期：{0}": {
+    "zh-TW": "到期：{0}",
+    "en": "Expires: {0}"
+  },
+  "最近访问：{0}": {
+    "zh-TW": "最近存取：{0}",
+    "en": "Last visited: {0}"
+  },
+  "编辑长效链接": {
+    "zh-TW": "編輯長效連結",
+    "en": "Edit mailbox link"
+  },
+  "创建长效链接": {
+    "zh-TW": "建立長效連結",
+    "en": "Create mailbox link"
+  },
+  "选择邮箱": {
+    "zh-TW": "選擇信箱",
+    "en": "Select mailboxes"
+  },
+  "搜索邮箱": {
+    "zh-TW": "搜尋信箱",
+    "en": "Search mailboxes"
+  },
+  "没有可用邮箱": {
+    "zh-TW": "沒有可用信箱",
+    "en": "No available mailboxes"
+  },
+  "链接备注": {
+    "zh-TW": "連結備註",
+    "en": "Link label"
+  },
+  "包含历史收件箱邮件": {
+    "zh-TW": "包含歷史收件匣郵件",
+    "en": "Include existing inbox messages"
+  },
+  "修改访问密码（留空移除）": {
+    "zh-TW": "修改存取密碼（留空移除）",
+    "en": "Change password (leave empty to remove)"
+  },
+  "访问密码（可选）": {
+    "zh-TW": "存取密碼（選填）",
+    "en": "Access password (optional)"
+  },
+  "转让完成、释放或删除邮箱后，旧链接永久失效。批量生成按邮箱所有者额度逐项检查。": {
+    "zh-TW": "轉讓完成、釋放或刪除信箱後，舊連結永久失效。批次產生按信箱所有者額度逐項檢查。",
+    "en": "Links are permanently revoked when a mailbox is transferred, released or deleted. Bulk creation checks each owner's quota."
+  },
+  "生成链接": {
+    "zh-TW": "產生連結",
+    "en": "Generate links"
+  },
+  "生成结果": {
+    "zh-TW": "產生結果",
+    "en": "Results"
+  },
+  "完整链接仅本次显示，请复制保存": {
+    "zh-TW": "完整連結僅本次顯示，請複製儲存",
+    "en": "Full links are shown once. Copy and save them now."
+  },
+  "复制全部": {
+    "zh-TW": "複製全部",
+    "en": "Copy all"
+  },
+  "撤销长效链接？": {
+    "zh-TW": "撤銷長效連結？",
+    "en": "Revoke this mailbox link?"
+  },
+  "撤销后无法恢复，已经下载的内容不受影响。": {
+    "zh-TW": "撤銷後無法復原，已下載的內容不受影響。",
+    "en": "Revocation cannot be undone. Previously downloaded content is unaffected."
+  },
+  "复制失败，请手动复制": {
+    "zh-TW": "複製失敗，請手動複製",
+    "en": "Could not copy. Please copy manually."
+  },
+  "复制邮箱地址": {
+    "zh-TW": "複製信箱地址",
+    "en": "Copy email address"
+  },
+  "请输入正确的访问密码": {
+    "zh-TW": "請輸入正確的存取密碼",
+    "en": "Enter the correct access password"
+  },
+  "打开邮箱": {
+    "zh-TW": "開啟信箱",
+    "en": "Open inbox"
+  },
+  "链接已失效或不可用": {
+    "zh-TW": "連結已失效或不可用",
+    "en": "This link has expired or is unavailable"
+  },
+  "网络连接中断，请重试": {
+    "zh-TW": "網路連線中斷，請重試",
+    "en": "Connection interrupted. Please retry."
+  },
+  "只读收信 · 每5秒刷新": {
+    "zh-TW": "唯讀收信 · 每5秒重新整理",
+    "en": "Read-only inbox · Refreshes every 5 seconds"
+  },
+  "返回邮件列表": {
+    "zh-TW": "返回郵件列表",
+    "en": "Back to messages"
+  },
+  "复制验证码 {0}": {
+    "zh-TW": "複製驗證碼 {0}",
+    "en": "Copy code {0}"
+  },
+  "等待收信": {
+    "zh-TW": "等待收信",
+    "en": "Waiting for mail"
+  },
+  "下载失败，请刷新后重试": {
+    "zh-TW": "下載失敗，請重新整理後重試",
+    "en": "Download failed. Refresh and try again."
+  },
+  "长效链接名称最多80字": {
+    "zh-TW": "長效連結名稱最多80字",
+    "en": "Link names may contain up to 80 characters"
+  },
+  "没有生成永久链接的权限": {
+    "zh-TW": "沒有產生永久連結的權限",
+    "en": "You cannot create permanent links"
+  },
+  "请选择未来的到期时间": {
+    "zh-TW": "請選擇未來的到期時間",
+    "en": "Choose a future expiration time"
+  },
+  "超过权限组允许的最长有效期": {
+    "zh-TW": "超過權限組允許的最長有效期",
+    "en": "The lifetime exceeds your permission group's limit"
+  },
+  "没有下载附件的权限": {
+    "zh-TW": "沒有下載附件的權限",
+    "en": "Attachment download permission is required"
+  },
+  "访问密码需要6至72字节": {
+    "zh-TW": "存取密碼需要6至72位元組",
+    "en": "Access passwords must be 6–72 bytes"
+  },
+  "没有生成长效链接的权限": {
+    "zh-TW": "沒有產生長效連結的權限",
+    "en": "You cannot create mailbox links"
+  },
+  "请选择1至100个邮箱": {
+    "zh-TW": "請選擇1至100個信箱",
+    "en": "Select 1–100 mailboxes"
+  },
+  "邮箱不存在或不可用": {
+    "zh-TW": "信箱不存在或不可用",
+    "en": "The mailbox does not exist or is unavailable"
+  },
+  "邮箱所有者没有长效链接使用权限": {
+    "zh-TW": "信箱所有者沒有長效連結使用權限",
+    "en": "The mailbox owner cannot use mailbox links"
+  },
+  "生成失败，请重试": {
+    "zh-TW": "產生失敗，請重試",
+    "en": "Could not create the link. Please retry."
+  },
+  "邮箱归属已变化，请刷新": {
+    "zh-TW": "信箱歸屬已變化，請重新整理",
+    "en": "Mailbox ownership changed. Please refresh."
+  },
+  "额度检查失败": {
+    "zh-TW": "額度檢查失敗",
+    "en": "Could not check the quota"
+  },
+  "今日生成次数已达上限": {
+    "zh-TW": "今日產生次數已達上限",
+    "en": "Today's creation quota has been reached"
+  },
+  "有效链接数量已达上限": {
+    "zh-TW": "有效連結數量已達上限",
+    "en": "The active link limit has been reached"
+  },
+  "已撤销的链接不能恢复，请重新生成": {
+    "zh-TW": "已撤銷的連結不能復原，請重新產生",
+    "en": "Revoked links cannot be restored. Create a new link."
+  },
+  "链接已失效，请重新生成": {
+    "zh-TW": "連結已失效，請重新產生",
+    "en": "The link is inactive. Create a new link."
+  },
+  "链接已变化，请刷新后重试": {
+    "zh-TW": "連結已變化，請重新整理後重試",
+    "en": "The link changed. Refresh and retry."
+  },
+  "加载失败，请重试": {
+    "zh-TW": "載入失敗，請重試",
+    "en": "Loading failed. Please retry."
+  },
+  "处理中…": {
+    "zh-TW": "處理中…",
+    "en": "Processing…"
+  },
+  "加载中…": {
+    "zh-TW": "載入中…",
+    "en": "Loading…"
+  },
+  "永久": {
+    "zh-CN": "永久",
+    "zh-TW": "永久",
+    "en": "Permanent"
+  },
+  "不可用": {
+    "zh-CN": "不可用",
+    "zh-TW": "不可用",
+    "en": "Unavailable"
+  },
+  "暂无": {
+    "zh-CN": "暂无",
+    "zh-TW": "暫無",
+    "en": "None yet"
+  },
+  "到期时间": {
+    "zh-CN": "到期时间",
+    "zh-TW": "到期時間",
+    "en": "Expires at"
+  },
+  "{0} 天": {
+    "zh-CN": "{0} 天",
+    "zh-TW": "{0} 天",
+    "en": "{0} days"
+  },
+  "选择当前结果": {
+    "zh-TW": "選擇目前結果",
+    "en": "Select current results"
+  },
+  "清空选择": {
+    "zh-TW": "清除選擇",
+    "en": "Clear selection"
+  },
+  "网站验证已过期，请刷新页面后重试": {
+    "en": "Site verification expired. Reload the page to try again.",
+    "zh-TW": "網站驗證已過期，請重新整理頁面後重試"
+  },
+  "生成方式": {
+    "en": "Generation mode",
+    "zh-TW": "產生方式"
+  },
+  "随机新建邮箱": {
+    "en": "Create random mailboxes",
+    "zh-TW": "隨機建立信箱"
+  },
+  "自定义新建邮箱": {
+    "en": "Create custom mailboxes",
+    "zh-TW": "自訂建立信箱"
+  },
+  "使用已有邮箱": {
+    "en": "Use existing mailboxes",
+    "zh-TW": "使用現有信箱"
+  },
+  "邮箱域名": {
+    "en": "Mailbox domain",
+    "zh-TW": "信箱網域"
+  },
+  "生成数量（1至100）": {
+    "en": "Quantity (1–100)",
+    "zh-TW": "產生數量（1至100）"
+  },
+  "邮箱前缀或完整地址（每行一个）": {
+    "en": "Mailbox prefixes or full addresses (one per line)",
+    "zh-TW": "信箱前綴或完整地址（每行一個）"
+  },
+  "生成方式无效": {
+    "en": "Invalid generation mode",
+    "zh-TW": "產生方式無效"
+  },
+  "没有新建邮箱的权限": {
+    "en": "No permission to create mailboxes",
+    "zh-TW": "沒有建立信箱的權限"
+  },
+  "新建方式不能同时选择已有邮箱": {
+    "en": "New mailbox mode cannot include existing mailboxes",
+    "zh-TW": "建立模式不能同時選擇現有信箱"
+  },
+  "每批只能生成1至100个邮箱": {
+    "en": "Each batch must contain 1–100 mailboxes",
+    "zh-TW": "每批只能產生1至100個信箱"
+  },
+  "域名不存在或已停用": {
+    "en": "Domain is unavailable or disabled",
+    "zh-TW": "網域不存在或已停用"
+  },
+  "自定义邮箱必须属于所选域名": {
+    "en": "Custom addresses must belong to the selected domain",
+    "zh-TW": "自訂信箱必須屬於所選網域"
+  },
+  "本批次邮箱地址重复": {
+    "en": "Duplicate address in this batch",
+    "zh-TW": "本批次信箱地址重複"
+  },
+  "邮箱所有者不可用": {
+    "en": "Mailbox owner is unavailable",
+    "zh-TW": "信箱擁有者無法使用"
+  },
+  "新建邮箱失败，请检查地址和配额": {
+    "en": "Could not create mailbox. Check the address and quota.",
+    "zh-TW": "建立信箱失敗，請檢查地址和配額"
+  },
+  "所有长效管理": {
+    "en": "All long-lived links",
+    "zh-TW": "所有長效管理"
+  },
+  "自定义新邮箱": {
+    "en": "Custom new mailboxes",
+    "zh-TW": "自訂新信箱"
+  },
+  "链接": {
+    "en": "Link",
+    "zh-TW": "連結"
+  },
+  "复制链接": {
+    "en": "Copy link",
+    "zh-TW": "複製連結"
+  },
+  "重新生成链接？": {
+    "en": "Regenerate link?",
+    "zh-TW": "重新產生連結？"
+  },
+  "重新生成": {
+    "en": "Regenerate",
+    "zh-TW": "重新產生"
+  },
+  "旧版本未保存完整链接。重新生成会让旧链接失效，并计入今日生成次数。": {
+    "en": "The previous version did not retain the full link. Regenerating invalidates the old link and counts toward today's quota.",
+    "zh-TW": "舊版本未儲存完整連結。重新產生會讓舊連結失效，並計入今日產生次數。"
+  },
+  "旧链接无法还原，可确认重新生成": {
+    "en": "The old link cannot be recovered. Confirm regeneration to continue.",
+    "zh-TW": "舊連結無法還原，可確認重新產生"
+  },
+  "无法读取链接，请联系管理员": {
+    "en": "Cannot retrieve the link. Contact the administrator.",
+    "zh-TW": "無法讀取連結，請聯絡管理員"
+  },
+  "链接加密失败": {
+    "en": "Link encryption failed",
+    "zh-TW": "連結加密失敗"
+  },
+  "链接加密密钥未配置": {
+    "en": "Link encryption key is not configured",
+    "zh-TW": "連結加密金鑰尚未設定"
+  },
+  "最长有效期：不限": {
+    "en": "Maximum lifetime: unlimited",
+    "zh-TW": "最長有效期：不限"
+  },
+  "搜索邮箱地址、名称或所属用户": {
+    "en": "Search address, name, or owner",
+    "zh-TW": "搜尋信箱地址、名稱或所屬使用者"
+  },
+  "邮箱状态": {
+    "en": "Mailbox status",
+    "zh-TW": "信箱狀態"
+  },
+  "全部状态": {
+    "en": "All statuses",
+    "zh-TW": "全部狀態"
+  },
+  "部分邮箱删除失败，请检查后重试": {
+    "en": "Some mailboxes could not be deleted. Review them and retry.",
+    "zh-TW": "部分信箱刪除失敗，請檢查後重試"
+  },
+  "批量删除邮箱？": {
+    "en": "Delete selected mailboxes?",
+    "zh-TW": "批次刪除信箱？"
+  },
+  "将永久删除所选 {0} 个邮箱及邮件，并使关联共享和长效链接失效。": {
+    "en": "Permanently delete the selected {0} mailboxes and their mail, invalidating associated shares and long-lived links.",
+    "zh-TW": "將永久刪除所選 {0} 個信箱及郵件，並使關聯共享和長效連結失效。"
+  },
+  "批量删除（{0}）": {
+    "en": "Delete selected ({0})",
+    "zh-TW": "批次刪除（{0}）"
+  },
+  "批量删除": {
+    "en": "Delete selected",
+    "zh-TW": "批次刪除"
+  },
+  "显示全部链接": {
+    "en": "Show all links",
+    "zh-TW": "顯示全部連結"
+  },
+  "请复制保存，也可稍后通过“链接”按钮查看": {
+    "en": "Copy and save these links, or view them later with the Link button.",
+    "zh-TW": "請複製儲存，也可稍後透過「連結」按鈕查看"
+  },
+  "外部图片已隐藏": {
+    "en": "External image hidden",
+    "zh-TW": "外部圖片已隱藏"
+  },
+  "图片加载失败": {
+    "en": "Image unavailable",
+    "zh-TW": "圖片載入失敗"
+  },
+  "显示邮件图片": {
+    "en": "Show email images",
+    "zh-TW": "顯示郵件圖片"
+  },
+  "隐藏邮件图片": {
+    "en": "Hide email images",
+    "zh-TW": "隱藏郵件圖片"
+  },
+  "长效管理": {
+    "zh-TW": "長效管理",
+    "en": "Long-lived links"
+  },
+  "选择结果": {
+    "zh-TW": "選擇結果",
+    "en": "Select results"
+  },
+  "生成数量（1-100）": {
+    "zh-TW": "產生數量（1-100）",
+    "en": "Quantity (1-100)"
+  },
+  "每批只能生成1-100个邮箱": {
+    "zh-TW": "每批只能產生1-100個信箱",
+    "en": "Each batch must contain 1-100 mailboxes"
   }
 }

@@ -780,6 +780,10 @@ func (a *App) handleUpdateMailbox(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if transferring || status != "active" {
+		if err = revokeMailboxLongLinks(r.Context(), tx, id, stamp); err != nil {
+			respondError(w, 500, "failed to revoke links")
+			return
+		}
 		if err = revokeLegacyMailboxLogin(r.Context(), tx, existingMailbox.Address); err != nil {
 			respondError(w, 500, "failed to revoke legacy login")
 			return
@@ -815,35 +819,34 @@ func (a *App) handleDeleteMailbox(w http.ResponseWriter, r *http.Request) {
 		respondCollectionGuardError(w, err)
 		return
 	}
+	a.maildirSyncMu.Lock()
+	defer a.maildirSyncMu.Unlock()
+	tx, err := a.db.BeginTx(r.Context(), nil)
+	if err != nil {
+		respondError(w, 500, "failed to delete mailbox")
+		return
+	}
+	var staged transferPurge
+	committed := false
+	defer func() { _ = tx.Rollback(); a.finishTransferPurge(&staged, committed) }()
 	var address string
-	if err := a.db.QueryRowContext(r.Context(), `SELECT address FROM mailboxes WHERE id=?`, id).Scan(&address); err != nil {
+	if err := tx.QueryRowContext(r.Context(), `SELECT address FROM mailboxes WHERE id=?`, id).Scan(&address); err != nil {
 		respondError(w, 404, "mailbox not found")
 		return
 	}
-	if _, err := a.db.ExecContext(r.Context(), `UPDATE account_identities SET legacy_enabled=0 WHERE user_id IN (SELECT id FROM users WHERE email=?)`, address); err != nil {
+	if err := revokeMailboxLongLinks(r.Context(), tx, id, a.now().UTC().Format(time.RFC3339Nano)); err != nil {
+		respondError(w, 500, "failed to revoke mailbox links")
+		return
+	}
+	if _, err := tx.ExecContext(r.Context(), `UPDATE account_identities SET legacy_enabled=0 WHERE user_id IN (SELECT id FROM users WHERE email=?)`, address); err != nil {
 		respondError(w, 500, "failed to revoke legacy login")
 		return
 	}
-	rows, err := a.db.QueryContext(r.Context(), `SELECT id FROM messages WHERE mailbox_id=?`, id)
-	if err != nil {
-		respondError(w, http.StatusInternalServerError, "failed to load mailbox messages")
+	if err := a.purgeTransferMessages(r.Context(), tx, id, &staged); err != nil {
+		respondError(w, http.StatusInternalServerError, "failed to delete mailbox messages")
 		return
 	}
-	messageIDs := []string{}
-	for rows.Next() {
-		var messageID string
-		if rows.Scan(&messageID) == nil {
-			messageIDs = append(messageIDs, messageID)
-		}
-	}
-	rows.Close()
-	for _, messageID := range messageIDs {
-		if err := a.deleteMessage(r.Context(), messageID); err != nil {
-			respondError(w, http.StatusInternalServerError, "failed to delete mailbox messages")
-			return
-		}
-	}
-	res, err := a.db.ExecContext(r.Context(), `DELETE FROM mailboxes WHERE id=?`, id)
+	res, err := tx.ExecContext(r.Context(), `DELETE FROM mailboxes WHERE id=?`, id)
 	if err != nil {
 		respondError(w, http.StatusInternalServerError, "failed to delete mailbox")
 		return
@@ -853,6 +856,12 @@ func (a *App) handleDeleteMailbox(w http.ResponseWriter, r *http.Request) {
 		respondError(w, http.StatusNotFound, "mailbox not found")
 		return
 	}
+	if err := tx.Commit(); err != nil {
+		respondError(w, 500, "failed to delete mailbox")
+		return
+	}
+	committed = true
+	a.maildirDirs = nil
 	respondJSON(w, http.StatusOK, map[string]any{"ok": true})
 }
 

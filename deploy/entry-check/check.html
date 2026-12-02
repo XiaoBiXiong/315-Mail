@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><meta name="color-scheme" content="dark"><title>安全检查 · 315Mail</title>
+<link rel="preconnect" href="https://challenges.cloudflare.com">
+<link rel="preload" as="script" href="https://challenges.cloudflare.com/turnstile/v0/api.js" fetchpriority="high">
+<style>
+*{box-sizing:border-box}html,body{margin:0;min-height:100%;background:#07070e}body{min-height:100svh;display:grid;place-items:center;overflow:hidden;font:16px/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI","Microsoft YaHei",sans-serif;color:#e2e8f0;isolation:isolate}body:before,body:after{content:"";position:fixed;inset:0;pointer-events:none}body:before{z-index:0;background:radial-gradient(ellipse at 30% 25%,#6366f10c,transparent 42%),radial-gradient(ellipse at 83% 80%,#ec489908,transparent 36%),radial-gradient(ellipse at 60% 90%,#06b6d406,transparent 30%);animation:glow 14s ease-in-out infinite alternate}body:after{z-index:2;background:repeating-linear-gradient(0deg,transparent,transparent 2px,#ffffff02 2px,#ffffff02 4px)}#starfield{position:fixed;inset:0;width:100%;height:100%;z-index:1;pointer-events:none}.check{position:relative;z-index:3;width:min(640px,calc(100% - 40px));padding:45px 24px 41px;text-align:center;background:transparent;border:0;border-radius:0;box-shadow:none}.loader{position:relative;width:70px;height:70px;margin:0 auto 33px}.loader i{position:absolute;left:30px;top:0;width:10px;height:10px;border-radius:50%;background:#e9f1fd;box-shadow:0 0 11px #bdccec55;transform-origin:5px 35px;transform:rotate(calc(var(--i)*45deg));animation:pulse 1s linear infinite;animation-delay:calc(var(--i)*.125s - 1s)}h1{font-size:22px;line-height:1.5;letter-spacing:.3px;margin:0;font-weight:500}.hint{color:#929bb1;font-size:13px;margin:13px 0 0}.hint:empty{display:none}.retry{border:1px solid #30364a;border-radius:5px;background:#171c2c;color:#e6ebf8;padding:8px 20px;font:inherit;font-size:13px;margin-top:22px;cursor:pointer}.retry:hover{background:#232b40}.loader.done i{animation:none;opacity:.8}.loader.failed{opacity:.35}.loader.failed i{animation:none}.cf-turnstile{position:absolute}@keyframes pulse{0%,100%{opacity:.12;scale:.65}45%{opacity:1;scale:1}}@keyframes glow{from{opacity:.55}to{opacity:1}}@media(max-width:480px){.check{padding:38px 20px;width:calc(100% - 32px)}h1{font-size:20px}.loader{margin-bottom:28px}}@media(prefers-reduced-motion:reduce){.loader i{animation:none;opacity:.7}body:before{animation:none}}
+</style>
+<!-- Public assets only; no application execution or private API prefetch. -->
+<link rel="icon" type="image/x-icon" href="/api/favicon.ico?v=4bcb163e7d82-black" />
+<link rel="modulepreload" fetchpriority="low" crossorigin href="/assets/index-Da7el8KF.js">
+<link rel="modulepreload" fetchpriority="low" crossorigin href="/assets/react-BQ7o4F5D.js">
+<link rel="modulepreload" fetchpriority="low" crossorigin href="/assets/language-C4JpvfAV.js">
+<link rel="modulepreload" fetchpriority="low" crossorigin href="/assets/login-D0bthzVX.js">
+<link rel="preload" as="style" fetchpriority="low" crossorigin href="/assets/index-qaowUhFT.css">
+</head><body><canvas id="starfield" aria-hidden="true"></canvas><main class="check"><div class="loader" id="loader" aria-hidden="true"><i style="--i:0"></i><i style="--i:1"></i><i style="--i:2"></i><i style="--i:3"></i><i style="--i:4"></i><i style="--i:5"></i><i style="--i:6"></i><i style="--i:7"></i></div><h1 id="status" role="status" aria-live="polite">正在进行安全检测</h1><p class="hint" id="hint"></p><button class="retry" id="retry" hidden onclick="location.reload()">重新检测</button><div class="cf-turnstile" data-sitekey="SITEKEY" data-action="entry" data-callback="verified" data-error-callback="failed" data-expired-callback="expired"></div><noscript><p class="hint">请启用 JavaScript 后刷新页面。</p></noscript></main>
+<script>
+(()=>{const canvas=document.getElementById('starfield'),ctx=canvas.getContext('2d');if(!ctx)return;const motion=matchMedia('(prefers-reduced-motion: reduce)');let stars=[],width=0,height=0,frame=0,last=0;function paint(time){ctx.clearRect(0,0,width,height);for(const s of stars){const light=motion.matches?.45:.18+.55*(.5+.5*Math.sin(time*s.speed+s.phase));ctx.fillStyle=`rgba(${s.color},${light*s.strength})`;ctx.beginPath();ctx.arc(s.x*width,s.y*height,s.radius,0,Math.PI*2);ctx.fill()}}function tick(time){if(time-last>=32){paint(time);last=time}frame=requestAnimationFrame(tick)}function resume(){cancelAnimationFrame(frame);if(!document.hidden&&!motion.matches)frame=requestAnimationFrame(tick);else paint(performance.now())}function resize(){width=innerWidth;height=innerHeight;const ratio=Math.min(devicePixelRatio||1,2);canvas.width=Math.round(width*ratio);canvas.height=Math.round(height*ratio);ctx.setTransform(ratio,0,0,ratio,0,0);const count=Math.max(45,Math.min(230,Math.round(width*height/8500)));while(stars.length<count)stars.push({x:Math.random(),y:Math.random(),radius:.35+Math.random()*.85,phase:Math.random()*Math.PI*2,speed:.0006+Math.random()*.0012,strength:.4+Math.random()*.6,color:Math.random()<.28?'129,140,248':'203,213,225'});stars.length=count;paint(performance.now())}addEventListener('resize',resize,{passive:true});document.addEventListener('visibilitychange',resume);motion.addEventListener('change',resume);resize();resume()})();
+</script><script>const next=TARGET;
+let busy=false,done=false;
+const state=document.getElementById('status'),hint=document.getElementById('hint'),loader=document.getElementById('loader'),retry=document.getElementById('retry');
+function failed(){if(done)return;state.textContent='安全检测暂时未完成';hint.textContent='请检查网络连接，然后重新检测。';loader.className='loader failed';retry.hidden=false}
+function expired(){if(!busy&&!done)failed()}
+async function verified(token){
+ if(busy||done)return;
+ busy=true;retry.hidden=true;loader.className='loader';state.textContent='正在确认安全检测结果';hint.textContent='';
+ const controller=new AbortController();
+ const timeout=setTimeout(()=>controller.abort(),20000);
+ try{
+  const r=await fetch('/_gate/verify',{method:'POST',headers:{'Content-Type':'application/json'},credentials:'same-origin',signal:controller.signal,body:JSON.stringify({token})});
+  if(!r.ok)throw Error('verification_failed');
+  const result=await r.json();
+  if(result.ok!==true)throw Error('verification_failed');
+  done=true;state.textContent='验证完成，即将进入网站';hint.textContent='';loader.className='loader done';retry.hidden=true;
+  setTimeout(()=>{history.replaceState(null,'',next + (next.split('?')[0] === '/long-link' ? location.hash : ''));location.reload()},100);
+ }catch(e){busy=false;failed();if(e.name==='AbortError')hint.textContent='确认检测结果超时，请重新检测。'}
+ finally{clearTimeout(timeout)}
+}
+setTimeout(()=>{if(!done&&loader.className!=='loader failed'){hint.textContent=busy?'正在确认检测结果，请稍候。':'检测时间较长，可稍后重新尝试。';if(!busy)retry.hidden=false}},10000);</script><script src="https://challenges.cloudflare.com/turnstile/v0/api.js" fetchpriority="high" async defer onerror="failed()"></script></body></html>

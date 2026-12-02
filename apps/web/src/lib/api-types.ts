@@ -1,4 +1,10 @@
 export type PermissionKey =
+  | "mail.long_links.use"
+  | "mail.long_links.create"
+  | "mail.long_links.permanent"
+  | "admin.long_links.view"
+  | "admin.long_links.manage"
+  | "admin.long_links.batch"
   | "mail.access"
   | "mail.messages.read"
   | "mail.messages.send"
@@ -53,6 +59,9 @@ export type PermissionInfo = {
   category: string
 }
 export type PermissionLimits = {
+  longLinksPerDay: number
+  maxLongLinks: number
+  longLinkMaxDays: number
   totalStorageMb: number
   maxAttachmentMb: number
   smtpDailyLimit: number

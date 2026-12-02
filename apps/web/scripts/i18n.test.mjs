@@ -120,7 +120,7 @@ test("date and capacity formatting follows the selected language without changin
 test("permissions are translated by stable keys, ignoring server-supplied display text", () => {
   const { load } = setup()
   const { permissionMessages, localizePermissionInfo } = load("src/lib/permission-translations.ts")
-  assert.equal(Object.keys(permissionMessages).length, 47)
+  assert.equal(Object.keys(permissionMessages).length, 53)
   const result = localizePermissionInfo({ key: "mail.access", label: "private", description: "private", category: "private" })
   assert.equal(result.label, "Access mailbox interface")
   assert.ok(!JSON.stringify(result).includes("private"))

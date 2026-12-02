@@ -3,6 +3,7 @@ import type { PermissionInfo, PermissionLimits } from "@/lib/api"
 import type { PermissionKey } from "@/lib/api-types"
 
 export type AdminSection =
+  | "longLinks"
   | "overview"
   | "users"
   | "permissionGroups"
@@ -21,6 +22,7 @@ export const adminSectionLabels: Record<AdminSection, string> = {
   permissionGroups: "权限管理",
   domains: "域名管理",
   mailboxes: "邮箱账号",
+  longLinks: "所有长效管理",
   aliases: "别名转发",
   messages: "全部邮件",
   sendAudit: "发送审计",
@@ -36,7 +38,13 @@ export const adminSectionPermissions: Record<AdminSection, PermissionKey[]> = {
   users: ["admin.users.view"],
   permissionGroups: ["admin.permission_groups.view"],
   domains: ["admin.domains.view", "admin.dns.view"],
-  mailboxes: ["admin.mailboxes.view"],
+  mailboxes: [
+    "admin.mailboxes.view",
+    "admin.long_links.view",
+    "admin.long_links.manage",
+    "admin.long_links.batch",
+  ],
+  longLinks: ["admin.long_links.view", "admin.long_links.manage", "admin.long_links.batch"],
   aliases: ["admin.aliases.view"],
   messages: ["admin.messages.view"],
   sendAudit: ["admin.messages.view"],
@@ -46,6 +54,9 @@ export const adminSectionPermissions: Record<AdminSection, PermissionKey[]> = {
 }
 
 export const defaultPermissionLimits: PermissionLimits = {
+  longLinksPerDay: 10,
+  maxLongLinks: 20,
+  longLinkMaxDays: 30,
   totalStorageMb: 0,
   maxAttachmentMb: 25,
   smtpDailyLimit: 200,

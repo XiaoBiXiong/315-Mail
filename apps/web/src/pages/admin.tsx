@@ -102,6 +102,7 @@ import {
   permissionLimitText as limitText,
   type AdminSection as Section,
 } from "@/components/admin-config"
+import { LongLinksPanel } from "@/components/long-links"
 import { MailHtmlFrame } from "@/components/mail-html-frame"
 import { useMe } from "@/hooks/use-me"
 import { useToast } from "@/hooks/use-toast"
@@ -148,6 +149,24 @@ export function AdminPage() {
     key === "backups" ? user?.role === "admin" : hasAnyPermission(user, sectionPermissions[key])
   )
   const rawSection = params.get("section") as Section | null
+  const canLongLinks = hasAnyPermission(user, [
+    "admin.long_links.view",
+    "admin.long_links.manage",
+    "admin.long_links.batch",
+  ])
+  const mailboxView =
+    params.get("view") === "longLinks" || rawSection === "longLinks" || !canMailboxesView
+      ? "longLinks"
+      : "mailboxes"
+  const [linkMailboxId, setLinkMailboxId] = React.useState("")
+  function showMailboxView(view: string, box = "") {
+    setLinkMailboxId(box)
+    const next = new URLSearchParams(params)
+    next.set("section", "mailboxes")
+    next.set("view", view)
+    setParams(next)
+  }
+
   const section: Section =
     rawSection && visibleSections.includes(rawSection)
       ? rawSection
@@ -228,7 +247,7 @@ export function AdminPage() {
       <main className="min-w-0 max-w-full p-3 sm:p-6">
         <div className="mb-6 hidden flex-col gap-4 md:flex md:flex-row md:items-center md:justify-between">
           <h1 className="text-2xl font-semibold tracking-tight">
-            {uiText(sectionLabels[section])}
+            {uiText(section === "longLinks" ? "邮箱账号" : sectionLabels[section])}
           </h1>
         </div>
 
@@ -275,8 +294,51 @@ export function AdminPage() {
           />
         )}
         {section === "domains" && <DomainsSection domains={domainItems} />}
-        {section === "mailboxes" && (
-          <MailboxesSection mailboxes={mailboxItems} users={userItems} domains={domainItems} />
+        {(section === "mailboxes" || section === "longLinks") && (
+          <div className="min-w-0 space-y-4">
+            <div className="flex flex-wrap gap-2 border-b pb-3">
+              {canMailboxesView && (
+                <Button
+                  variant={mailboxView === "mailboxes" ? "default" : "outline"}
+                  size="sm"
+                  onClick={() => showMailboxView("mailboxes")}
+                >
+                  {uiText("邮箱管理")}
+                </Button>
+              )}
+              {canLongLinks && (
+                <Button
+                  variant={mailboxView === "longLinks" ? "default" : "outline"}
+                  size="sm"
+                  onClick={() => showMailboxView("longLinks")}
+                >
+                  {uiText("长效管理")}
+                </Button>
+              )}
+            </div>
+            {mailboxView === "mailboxes" && canMailboxesView ? (
+              <MailboxesSection
+                mailboxes={mailboxItems}
+                users={userItems}
+                domains={domainItems}
+                onLinks={
+                  canLongLinks
+                    ? (id) => {
+                        showMailboxView("longLinks", id)
+                      }
+                    : undefined
+                }
+              />
+            ) : (
+              canLongLinks && (
+                <LongLinksPanel
+                  admin
+                  initialMailboxId={linkMailboxId}
+                  onClearMailbox={() => setLinkMailboxId("")}
+                />
+              )
+            )}
+          </div>
         )}
         {section === "aliases" && <AliasesSection aliases={aliasItems} domains={domainItems} />}
         {section === "messages" && <AdminMessagesSection mailboxes={mailboxItems} />}
@@ -287,6 +349,7 @@ export function AdminPage() {
             canUpdate={canSettingsUpdate}
           />
         )}
+
         {section === "settings" && (
           <SystemSettingsSection settings={settings.data} domains={domainItems} />
         )}
@@ -1164,6 +1227,14 @@ function PermissionLimitEditor({
       ],
     },
     {
+      title: "长效链接",
+      fields: [
+        { key: "longLinksPerDay", label: "每日生成链接上限（北京时间）" },
+        { key: "maxLongLinks", label: "有效链接数量上限" },
+        { key: "longLinkMaxDays", label: "链接最长有效期（天）" },
+      ],
+    },
+    {
       title: "发送限制",
       fields: [
         { key: "smtpDailyLimit", label: "SMTP 每日收件人数" },
@@ -1421,10 +1492,12 @@ function MailboxesSection({
   mailboxes,
   users,
   domains,
+  onLinks,
 }: {
   mailboxes: MailboxType[]
   users: AdminUser[]
   domains: Domain[]
+  onLinks?: (id: string) => void
 }) {
   useUiLanguage()
 
@@ -1433,6 +1506,21 @@ function MailboxesSection({
   const qc = useQueryClient()
   const { toast } = useToast()
   const [pendingConfirm, setPendingConfirm] = React.useState<PendingConfirm | null>(null)
+  const [search, setSearch] = React.useState("")
+  const [status, setStatus] = React.useState("all")
+  const [selected, setSelected] = React.useState<string[]>([])
+  const visible = mailboxes.filter(
+    (m) =>
+      (status === "all" || m.status === status) &&
+      [m.address, m.displayName, m.userUsername || "", m.userEmail || ""]
+        .join(" ")
+        .toLowerCase()
+        .includes(search.trim().toLowerCase())
+  )
+  const selectedBoxes = mailboxes.filter((m) => selected.includes(m.id))
+  function selectOne(id: string, yes: boolean) {
+    setSelected((old) => (yes ? [...new Set([...old, id])] : old.filter((x) => x !== id)))
+  }
   const canCreate = hasPermission(user, "admin.mailboxes.create")
   const canUpdate = hasPermission(user, "admin.mailboxes.update")
   const canDelete = hasPermission(user, "admin.mailboxes.delete")
@@ -1445,6 +1533,29 @@ function MailboxesSection({
     },
     onError: (e) => toast({ title: "删除失败", description: errorMessage(e) }),
   })
+  const bulkRemove = useMutation({
+    mutationFn: async () => {
+      const failed: string[] = []
+      for (const box of selectedBoxes) {
+        try {
+          await api.deleteMailbox(box.id)
+        } catch {
+          failed.push(box.id)
+        }
+      }
+      return failed
+    },
+    onSuccess: (failed) => {
+      setPendingConfirm(null)
+      setSelected(failed)
+      invalidateAdmin(qc)
+      void qc.invalidateQueries({ queryKey: ["long-links"] })
+      toast({
+        title: uiText(failed.length ? "部分邮箱删除失败，请检查后重试" : "邮箱已删除"),
+        variant: failed.length ? "destructive" : "default",
+      })
+    },
+  })
   return (
     <Card>
       <CardHeader>
@@ -1454,12 +1565,72 @@ function MailboxesSection({
         </div>
       </CardHeader>
       <CardContent>
+        <div className="mb-4 flex flex-wrap items-center gap-2">
+          <Input
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder={uiText("搜索邮箱地址、名称或所属用户")}
+            className="min-w-0 basis-full sm:flex-1 sm:basis-0"
+            aria-label={uiText("搜索邮箱")}
+          />
+          <Select value={status} onValueChange={setStatus}>
+            <SelectTrigger className="w-32 shrink-0" aria-label={uiText("邮箱状态")}>
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">{uiText("全部状态")}</SelectItem>
+              <SelectItem value="active">{uiText("启用")}</SelectItem>
+              <SelectItem value="disabled">{uiText("停用")}</SelectItem>
+              <SelectItem value="released">{uiText("释放中")}</SelectItem>
+            </SelectContent>
+          </Select>
+          {canDelete && (
+            <>
+              <Button
+                size="sm"
+                variant="outline"
+                className="h-9 w-32 shrink-0 px-2"
+                onClick={() => setSelected(visible.map((m) => m.id))}
+              >
+                {uiText("选择结果")}
+              </Button>
+              <Button
+                variant="destructive"
+                size="sm"
+                className="h-9 w-32 shrink-0 px-2"
+                disabled={!selectedBoxes.length || bulkRemove.isPending}
+                onClick={() =>
+                  setPendingConfirm({
+                    title: uiText("批量删除邮箱？"),
+                    description: uiMessage(
+                      "将永久删除所选 {0} 个邮箱及邮件，并使关联共享和长效链接失效。",
+                      [selectedBoxes.length]
+                    ),
+                    confirmText: uiText("批量删除"),
+                    onConfirm: () => bulkRemove.mutate(),
+                  })
+                }
+              >
+                {uiText("批量删除（{0}）", [selectedBoxes.length])}
+              </Button>
+            </>
+          )}
+        </div>
         <div className="space-y-3 md:hidden">
-          {mailboxes.map((mailbox) => (
+          {visible.map((mailbox) => (
             <div key={mailbox.id} className="rounded-lg border p-4">
               <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0">
-                  <div className="truncate font-medium">{mailbox.address}</div>
+                  <div className="flex min-w-0 items-center gap-2">
+                    {canDelete && (
+                      <Checkbox
+                        aria-label={uiText("选择邮箱 {0}", [mailbox.address])}
+                        checked={selected.includes(mailbox.id)}
+                        onCheckedChange={(v) => selectOne(mailbox.id, !!v)}
+                      />
+                    )}
+                    <span className="break-all font-medium">{mailbox.address}</span>
+                  </div>
                   <div className="truncate text-xs text-muted-foreground">
                     {mailbox.userUsername || mailbox.userId}
                   </div>
@@ -1481,6 +1652,16 @@ function MailboxesSection({
                   }
                 />
               </div>
+              {onLinks && (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="mt-2"
+                  onClick={() => onLinks(mailbox.id)}
+                >
+                  {uiText("长效链接")}
+                </Button>
+              )}
               <div className="mt-3 flex flex-wrap gap-2">
                 <Badge variant={mailbox.status === "active" ? "default" : "secondary"}>
                   {uiText(
@@ -1500,6 +1681,15 @@ function MailboxesSection({
           <Table>
             <TableHeader>
               <TableRow>
+                {canDelete && (
+                  <TableHead className="w-10">
+                    <Checkbox
+                      aria-label={uiText("选择结果")}
+                      checked={visible.length > 0 && visible.every((m) => selected.includes(m.id))}
+                      onCheckedChange={(v) => setSelected(v ? visible.map((m) => m.id) : [])}
+                    />
+                  </TableHead>
+                )}
                 <TableHead>{uiText("地址")}</TableHead>
                 <TableHead>{uiText("归属账号")}</TableHead>
                 <TableHead>{uiText("名称")}</TableHead>
@@ -1508,9 +1698,18 @@ function MailboxesSection({
               </TableRow>
             </TableHeader>
             <TableBody>
-              {mailboxes.map((mailbox) => (
+              {visible.map((mailbox) => (
                 <TableRow key={mailbox.id}>
-                  <TableCell className="font-medium">{mailbox.address}</TableCell>
+                  {canDelete && (
+                    <TableCell>
+                      <Checkbox
+                        aria-label={uiText("选择邮箱 {0}", [mailbox.address])}
+                        checked={selected.includes(mailbox.id)}
+                        onCheckedChange={(v) => selectOne(mailbox.id, !!v)}
+                      />
+                    </TableCell>
+                  )}
+                  <TableCell className="font-medium break-all">{mailbox.address}</TableCell>
                   <TableCell className="text-muted-foreground">
                     {mailbox.userUsername || mailbox.userId}
                   </TableCell>
@@ -1527,6 +1726,11 @@ function MailboxesSection({
                     </Badge>
                   </TableCell>
                   <TableCell>
+                    {onLinks && (
+                      <Button variant="ghost" size="sm" onClick={() => onLinks(mailbox.id)}>
+                        {uiText("长效链接")}
+                      </Button>
+                    )}
                     <MailboxActions
                       mailbox={mailbox}
                       users={users}
@@ -1551,7 +1755,7 @@ function MailboxesSection({
             </TableBody>
           </Table>
         </div>
-        {mailboxes.length === 0 && <Empty text={uiText("暂无邮箱账号")} />}
+        {visible.length === 0 && <Empty text={uiText("暂无邮箱账号")} />}
       </CardContent>
       <ConfirmDialog
         open={!!pendingConfirm}
@@ -1559,7 +1763,7 @@ function MailboxesSection({
         description={pendingConfirm?.description}
         confirmText={pendingConfirm?.confirmText || uiText("删除")}
         destructive
-        pending={remove.isPending}
+        pending={remove.isPending || bulkRemove.isPending}
         onOpenChange={(open) => {
           if (!open) setPendingConfirm(null)
         }}

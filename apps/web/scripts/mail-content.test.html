@@ -11,7 +11,11 @@
     import { Editor } from "@tiptap/core"
     import StarterKit from "@tiptap/starter-kit"
     import { MailHtmlFrame } from "../src/components/mail-html-frame.tsx"
-    import { ensureLanguageData, getInitialLanguage, setStoredLanguage } from "../src/lib/language.tsx"
+    import {
+      ensureLanguageData,
+      getInitialLanguage,
+      setStoredLanguage,
+    } from "../src/lib/language.tsx"
     import {
       buildMailFrameSrcDoc,
       htmlComposerValue,
@@ -119,6 +123,55 @@
         "<html><head><style>p{color:red}</style></head><body><p>模板</p></body></html>"
       )
       check("full HTML styles preserved", full.head.textContent.includes("p{color:red}"))
+      const fragment = parse(
+        "<style>.newsletter-heading{font-family:Arial;color:#123456}</style><h2 class='newsletter-heading'>中文 café — 🌍</h2>"
+      )
+      check(
+        "fragment head styles preserved",
+        fragment.head.textContent.includes(".newsletter-heading")
+      )
+      check("unicode content unchanged", fragment.body.textContent === "中文 café — 🌍")
+      const images =
+        '<style>p{font-size:14px}</style><img src="https://example.test/hero.png" width="640" height="180" alt="academy"><img srcset="https://example.test/2x.png 2x" src="data:image/png;base64,AA"><script>alert(1)<\/script>'
+      const secured = new DOMParser().parseFromString(
+        buildMailFrameSrcDoc(images, "", "zh-CN", { blockRemoteResources: true }),
+        "text/html"
+      )
+      check(
+        "blocked images become placeholders",
+        secured.querySelectorAll(".mail-image-placeholder").length === 2
+      )
+      check(
+        "blocked image fallback does not split words",
+        !secured.body.textContent.includes("academy")
+      )
+      check(
+        "placeholder dimensions retained",
+        secured.querySelector(".mail-image-placeholder").style.maxWidth === "640px" &&
+          secured.querySelector(".mail-image-placeholder").style.width === "100%"
+      )
+      check("private styles retained", secured.head.textContent.includes("p{font-size:14px}"))
+      check(
+        "remote images blocked by CSP",
+        secured.head.querySelector("meta[http-equiv]").content.includes("img-src data: blob:;")
+      )
+      const consented = new DOMParser().parseFromString(
+        buildMailFrameSrcDoc(images, "", "zh-CN", {
+          blockRemoteResources: true,
+          allowRemoteImages: true,
+        }),
+        "text/html"
+      )
+      check("consent restores images", consented.querySelectorAll("img").length === 2)
+      check(
+        "consented images send no referrer",
+        [...consented.querySelectorAll("img")].every((img) => img.referrerPolicy === "no-referrer")
+      )
+      check(
+        "consent keeps scripts blocked",
+        !consented.querySelector("script") &&
+          consented.head.querySelector("meta[http-equiv]").content.includes("default-src 'none'")
+      )
       check(
         "scripts and handlers removed",
         !parse('<p onclick="alert(1)">正文</p><script>alert(1)<\/script>').querySelector(

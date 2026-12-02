@@ -1,5 +1,5 @@
 import * as React from "react"
-import { buildMailFrameSrcDoc } from "@/components/mail-content"
+import { buildMailFrameSrcDoc, mailImagePlaceholder } from "@/components/mail-content"
 import { translateUiText, useLanguage } from "@/lib/language"
 
 // The sandbox confines untrusted mail CSS and disables scripts in reader and admin views.
@@ -8,19 +8,25 @@ export function MailHtmlFrame({
   bodyText,
   className,
   minHeight = 180,
+  blockRemoteResources = false,
+  allowRemoteImages = false,
 }: {
   bodyHtml?: string
   bodyText?: string
   className?: string
   minHeight?: number
+  blockRemoteResources?: boolean
+  allowRemoteImages?: boolean
 }) {
   const [language] = useLanguage()
   const iframeRef = React.useRef<HTMLIFrameElement>(null)
   const [height, setHeight] = React.useState(260)
-  const srcDoc = React.useMemo(
-    () => buildMailFrameSrcDoc(bodyHtml || "", bodyText || "", language),
-    [bodyHtml, bodyText, language]
-  )
+  const srcDoc = React.useMemo(() => {
+    return buildMailFrameSrcDoc(bodyHtml || "", bodyText || "", language, {
+      blockRemoteResources,
+      allowRemoteImages,
+    })
+  }, [bodyHtml, bodyText, language, blockRemoteResources, allowRemoteImages])
 
   const resize = React.useCallback(() => {
     const frame = iframeRef.current
@@ -75,9 +81,15 @@ export function MailHtmlFrame({
         observer.observe(doc.documentElement)
         if (doc.body) observer.observe(doc.body)
       }
-      doc
-        .querySelectorAll("img")
-        .forEach((img) => img.addEventListener("load", resize, { once: true }))
+      doc.querySelectorAll("img").forEach((img) => {
+        const failed = () => {
+          img.replaceWith(mailImagePlaceholder(img, translateUiText("图片加载失败", language)))
+          resize()
+        }
+        img.addEventListener("load", resize, { once: true })
+        img.addEventListener("error", failed, { once: true })
+        if (img.complete && img.naturalWidth === 0) failed()
+      })
     }
     frame.addEventListener("load", attach)
     return () => {
@@ -86,7 +98,7 @@ export function MailHtmlFrame({
       observedDocument?.removeEventListener("toggle", resize, true)
       timers.forEach((timer) => window.clearTimeout(timer))
     }
-  }, [resize, srcDoc])
+  }, [resize, srcDoc, language])
 
   return (
     <iframe

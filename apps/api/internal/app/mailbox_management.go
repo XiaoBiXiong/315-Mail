@@ -291,6 +291,10 @@ func (a *App) handleReleaseMailbox(w http.ResponseWriter, r *http.Request) {
 		respondError(w, 500, "failed to release mailbox")
 		return
 	}
+	if err = revokeMailboxLongLinks(r.Context(), tx, id, stamp); err != nil {
+		respondError(w, 500, "failed to revoke links")
+		return
+	}
 	if _, err = tx.ExecContext(r.Context(), `UPDATE mailbox_shares SET revoked_at=?,version=version+1,updated_at=? WHERE mailbox_id=? AND revoked_at IS NULL`, stamp, stamp, id); err != nil {
 		respondError(w, 500, "failed to revoke mailbox shares")
 		return

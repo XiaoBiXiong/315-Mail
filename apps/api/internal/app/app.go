@@ -24,6 +24,8 @@ import (
 )
 
 type App struct {
+	longLinkRateMu                 sync.Mutex
+	longLinkRates                  map[string]longLinkRate
 	mailboxLifecycleMu             sync.RWMutex
 	transferWorkerMu               sync.Mutex
 	transferRetryAfter             map[string]time.Time
@@ -215,6 +217,9 @@ func (a *App) migrate(ctx context.Context) (err error) {
 	defer func() {
 		if err == nil && a.cfg.DBDriver == databaseDriverSQLite {
 			err = a.migrateMailboxManagement(ctx)
+			if err == nil {
+				err = a.migrateLongLinks(ctx)
+			}
 		}
 		if err == nil && a.cfg.DBDriver == databaseDriverSQLite {
 			err = a.ensureTableColumn(ctx, "users", "folder_order_json", `ALTER TABLE users ADD COLUMN folder_order_json TEXT`)

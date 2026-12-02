@@ -42,11 +42,18 @@ func TestExternalDatabaseContract(t *testing.T) {
 			if a.messageSearchFTS {
 				t.Fatal("external database must use the portable search fallback")
 			}
+			if err := validateExternalSchema(context.Background(), a.db, externalSchemaTables, "external_schema_v1_"+tt.driver); err != nil {
+				t.Fatalf("fresh schema history: %v", err)
+			}
 			t.Run("thread index upgrade", func(t *testing.T) { assertThreadIndexUpgrade(t, a.db, tt.driver) })
 			assertExternalDatabaseContract(t, a)
 			t.Run("attachment transactions and deletion", func(t *testing.T) { assertAuditPersistenceContract(t, a) })
+			t.Run("atomic mailbox deletion and file rollback", func(t *testing.T) { assertMailboxDeleteAtomicFiles(t, a) })
 			t.Run("transfer confirmation recall and deadline", func(t *testing.T) { assertTransferRecallContract(t, a) })
 			t.Run("independent account identities", func(t *testing.T) { assertAccountIdentityContract(t, a) })
+			t.Run("long link read and revocation", func(t *testing.T) { assertLongLinkReadContract(t, a) })
+			t.Run("long link new mailbox batch", func(t *testing.T) { assertLongLinkNewMailboxBatch(t, a) })
+			t.Run("long link URL recovery and rotation", func(t *testing.T) { assertLongLinkURLRecovery(t, a) })
 			t.Run("mailbox self service lifecycle", func(t *testing.T) { assertMailboxManagementLifecycle(t, a) })
 			t.Run("encrypted backup destinations", func(t *testing.T) {
 				assertBackupDestinationDatabaseContract(t, a)
